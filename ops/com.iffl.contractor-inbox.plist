@@ -14,7 +14,9 @@
          asked while it sleeps is answered at the first knock after it wakes.
          NOT installed automatically — copy it to ~/Library/LaunchAgents,
          `launchctl load` it, and register it as a unit
-         (agent-control-center/scripts/register_launchd_units.py --auto). -->
+         (agent-control-center/scripts/register_launchd_units.py, with its
+         auto flag). No double hyphen may appear in this comment: it is
+         invalid XML, and the Mac watcher then cannot read the file. -->
     <key>StartInterval</key>
     <integer>300</integer>
     <key>RunAtLoad</key>

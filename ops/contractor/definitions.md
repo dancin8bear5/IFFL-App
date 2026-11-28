@@ -21,7 +21,11 @@ that changes the answer is not yours to define: the analyst stops and asks.
 ## Keeper value
 - Lowest price with highest output is the ideal player.
 - **Who counts:** kept players only.
-- **Output:** total fantasy points for the season, started or benched.
+- **Output:** total fantasy points for the season by a rostered player —
+  started, benched or on injured reserve. **A week on IR counts** (ruled
+  Nov 28, 2026): any rostered player's points go toward his season total,
+  and toward the totals an average starter is worked out from. Only "points
+  since a trade, counting the weeks he was started" leaves bench and IR out.
   While a season is in progress, that means points SO FAR — every week
   scraped to date (ruled Nov 27, 2026). Say which week it runs through, and
   that the ranking can still move. The average starter uses the same weeks.

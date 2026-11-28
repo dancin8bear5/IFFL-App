@@ -23,6 +23,7 @@ function fakeDesk(over = {}) {
     files(folder) { return Object.keys(d.disk).filter((k) => k.startsWith(`${folder}/`) && !k.slice(folder.length + 1).includes('/')).map((k) => k.slice(folder.length + 1)) },
     read(folder, name) { return d.disk[`${folder}/${name}`] ?? '' },
     write(folder, name, text) { d.disk[`${folder}/${name}`] = text },
+    shelve(folder, name) { d.disk[`${folder}/crew/strays/${name}`] = d.disk[`${folder}/${name}`]; delete d.disk[`${folder}/${name}`] },
     run() { d.runs += 1; return typeof d.printed === 'function' ? d.printed(d.runs) : d.printed },
     show(p) { d.shown.push(p) },
     ...over,
@@ -168,10 +169,16 @@ test('a calculation that will not run gets one retry, then the crew stops', asyn
   assert.deepEqual(two.kinds(), ['analyst', 'calculator', 'calculator'])
 })
 
-test('a calculator that writes a second file, or forbidden code, is refused before anything runs', async () => {
-  const extra = crew({ calculator: (n, call, desk) => { desk.write(call.cwd, 'calc.mjs', CALC); if (n === 1) desk.write(call.cwd, 'notes.txt', 'x'); else delete desk.disk[`${call.cwd}/notes.txt`]; return { done: true, summary: 's' } } })
+// The trade question's first real run died here: the calculator left a scratch
+// file it had no way to delete, and was rejected twice for it.
+test('a scratch file the calculator leaves is shelved, not held against it; forbidden code is refused before anything runs', async () => {
+  const extra = crew({ calculator: (n, call, desk) => { desk.write(call.cwd, 'calc.mjs', CALC); desk.write(call.cwd, 'inspect.mjs', 'x'); return { done: true, summary: 's' } } })
   assert.equal(await extra.a.ask('q'), 0)
-  assert.match(extra.calls[2].prompt, /you also created notes\.txt/)
+  assert.deepEqual(extra.kinds(), ['analyst', 'calculator', 'checker', 'writer'])
+  const folder = extra.a.state.folder
+  assert.equal(extra.desk.disk[`${folder}/inspect.mjs`], undefined)
+  assert.equal(extra.desk.disk[`${folder}/crew/strays/inspect.mjs`], 'x')
+  assert.ok(extra.said.some((l) => /left inspect\.mjs behind/.test(l)))
   const net = crew({ calculator: (n, call, desk) => { desk.write(call.cwd, 'calc.mjs', "await fetch('https://x')"); return { done: true, summary: 's' } } })
   assert.equal(await net.a.ask('q'), 1)
   assert.equal(net.desk.runs, 0)

@@ -15,7 +15,7 @@ cd ~/claude-agents/iffl-web-app && node ops/graph/contractor.mjs build "what you
 | `build "…"` | the whole job, ending in a pull request |
 | `plan "…"` | hires only the architect — shows who *would* be hired; changes nothing |
 | `build` | picks up a planned or stopped build where it left off |
-| `build --no-pr "…"` | builds and inspects, opens nothing |
+| `build --no-pr "…"` | builds and inspects, opens nothing; `build` afterwards opens its pull request |
 | `status` | who was hired and how each did |
 | `reset` | shelves the current build in `out/contractor/archive/` (nothing is deleted) |
 

@@ -382,7 +382,7 @@ export class Contractor {
   async build(request, { noPr = false, planOnly = false, attach = null } = {}) {
     const prev = existsSync(this.stateFile) ? JSON.parse(readFileSync(this.stateFile, 'utf8')) : null
     if (prev && request && request !== prev.request) {
-      if (!['done', 'declined', 'planned'].includes(prev.status)) {
+      if (!['done', 'held', 'declined', 'planned'].includes(prev.status)) {
         this.say(`[contractor] a different build is unfinished ("${prev.request.slice(0, 60)}") — run \`build\` with no request to finish it, or \`reset\` to shelve it`)
         return 1
       }
@@ -391,6 +391,12 @@ export class Contractor {
       this.state = prev
       if (prev.status === 'done') {
         this.say(`[contractor] already built — ${prev.pr?.url ?? prev.worktree?.path}`)
+        return 0
+      }
+      // Built with --no-pr: the work is finished and waiting. `build` again
+      // opens its pull request; every hire is already passed, so none is redone.
+      if (prev.status === 'held' && noPr) {
+        this.say(`[contractor] built and held — ${prev.worktree?.path}. Run \`build\` with no request to open its pull request.`)
         return 0
       }
       if (prev.status === 'declined') {
@@ -442,7 +448,7 @@ export class Contractor {
         files = await this.wholeCheck(bp)
       }
       if (noPr) {
-        s.status = 'done'
+        s.status = 'held'
         this.note(`Done, held before the pull request (--no-pr). The work is in ${s.worktree.path}`)
         return 0
       }

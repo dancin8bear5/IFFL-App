@@ -11,6 +11,8 @@
 //   node ops/graph/contractor.mjs ask --twice "…"                  two calculators work alone; the results are compared
 //   node ops/graph/contractor.mjs refresh <id|last>               the same calculation on fresh data — no hires
 //   node ops/graph/contractor.mjs repeat add|list|remove|run      answers refreshed after every week's scores
+//   node ops/graph/contractor.mjs rulings                         questions stopped on you, with a drafted ruling each
+//   node ops/graph/contractor.mjs lessons                         what each hire is now told, and where it came from
 //   node ops/graph/contractor.mjs key add|list|remove             the answer key: answers you approved
 //   node ops/graph/contractor.mjs exam                            re-run every approved calculation — no hires
 //   node ops/graph/contractor.mjs exam --full <number|id>         ask one approved question again, with a real crew
@@ -63,6 +65,7 @@ import { claude, models } from './scouts.mjs'
 import { parseGitDiff } from '../scouts/policy.mjs'
 import { AREAS, MAX_HIRES, blueprintProblems, diffProblems, finalTests, flags, planProblems, reportProblems, slug } from '../contractor/checks.mjs'
 import * as briefs from '../contractor/briefs.mjs'
+import { prHistoryText } from '../contractor/learn.mjs'
 import { treeHtml } from '../contractor/tree.mjs'
 import { Answers, answerForBuild, realDesk } from './answer.mjs'
 
@@ -142,6 +145,8 @@ export function gitRepo(root = ROOT) {
       mkdirSync(join(path, '.contractor'), { recursive: true })
       return { path, branch, base: git(path, 'rev-parse', 'HEAD') }
     },
+    /** This crew's earlier pull requests: merged = wanted, closed = not. Titles and states only. */
+    history() { try { return JSON.parse(run('gh', ['pr', 'list', '--state', 'all', '--label', 'contractor', '--limit', '40', '--json', 'number,title,state'])) } catch { return [] } },
     put(wt, name, text) { writeFileSync(join(wt.path, '.contractor', name), text) },
     /** Files changed since `from` (default: since the last trade's commit). */
     diff(wt, from = 'HEAD') {
@@ -276,9 +281,11 @@ export class Contractor {
     const s = this.state
     const a = this.enrol('architect', 'architect', 'Architect', 'contractor', { job: 'Designs the change and decides which trades are needed.' })
     if (a.status === 'passed' && s.blueprint) return s.blueprint
+    let past = ''
+    try { past = prHistoryText(this.repo.history?.() ?? []) } catch { /* no memory is not a reason to stop */ }
     const bp = await this.work(a, {
       kind: 'architect', schema: briefs.SCHEMAS.blueprint,
-      brief: (extra) => `${briefs.architect({ app: this.app, request: s.request })}${extra ? `\n\n${extra}` : ''}`,
+      brief: (extra) => [briefs.architect({ app: this.app, request: s.request }), past, extra].filter(Boolean).join('\n\n'),
       check: (out) => blueprintProblems(out),
     })
     s.blueprint = bp
@@ -500,7 +507,7 @@ function notify(text) {
 
 async function main(argv) {
   const [cmd, ...rest] = argv
-  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox', 'key', 'exam'].includes(cmd)) {
+  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox', 'key', 'exam', 'rulings', 'lessons'].includes(cmd)) {
     console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
     return 2
   }
@@ -532,6 +539,8 @@ async function main(argv) {
       return 1
     } finally { rmSync(lock, { force: true }) }
   }
+  if (cmd === 'rulings') return new Answers({ dir: answers, hire: hireClaude }).rulings()
+  if (cmd === 'lessons') return new Answers({ dir: answers, hire: hireClaude }).lessonsList()
   if (cmd === 'key') return new Answers({ dir: answers, hire: hireClaude }).key(rest[0], rest[1])
   if (cmd === 'exam') {
     const a = new Answers({ dir: answers, hire: hireClaude })

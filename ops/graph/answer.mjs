@@ -28,6 +28,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameS
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as A from '../contractor/answer.mjs'
+import * as L from '../contractor/learn.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const PROJECT = 'iffl-auth'
@@ -162,6 +163,18 @@ export class Answers {
     this.state = null
   }
 
+  /** The mistakes log: one file for every answer, on the Mac only. */
+  lessons() { try { const l = JSON.parse(this.desk.read(this.dir, 'lessons.json') || '[]'); return Array.isArray(l) ? l : [] } catch { return [] } }
+  learn(role, source, problems) {
+    try { this.desk.write(this.dir, 'lessons.json', JSON.stringify(L.addLessons(this.lessons(), { answer: this.state.id, role, source, problems, at: this.now().toISOString() }), null, 1)) } catch { /* a lesson lost is not an answer lost */ }
+  }
+  /** What this role is told before it starts: mistakes made on at least two earlier questions. */
+  told(role) { return L.lessonsNote(L.standing(this.lessons().filter((l) => l.answer !== this.state.id), role)) }
+  /** The analyst's examples: the methods of answers on the key. Never during an exam — that would hand over the answer. */
+  examples() {
+    return this.keys().slice(-4).map((k) => { try { const st = JSON.parse(this.desk.read(join(this.dir, k.id), 'state.json')); return st.plan?.method ? { question: st.question, title: st.plan.title ?? '', method: st.plan.method } : null } catch { return null } }).filter(Boolean)
+  }
+
   save() {
     const s = this.state
     this.desk.write(s.folder, 'state.json', JSON.stringify(s, null, 2))
@@ -181,7 +194,7 @@ export class Answers {
     if (!a) s.agents.push(a = { id, name, status: 'hired', tries: 0, cost: 0 })
     let problems = []
     for (const attempt of [1, 2]) {
-      const prompt = brief(problems.length ? A.rejected(problems) : '')
+      const prompt = brief([this.told(kind), problems.length ? A.rejected(problems) : ''].filter(Boolean).join('\n\n'))
       this.desk.write(join(s.folder, 'crew'), `${id}-brief.md`, prompt)
       a.tries += 1
       a.status = 'working'
@@ -198,6 +211,7 @@ export class Answers {
       }
       if (!problems.length) { a.status = 'passed'; this.note(`${name}: passed its check`); return got.out }
       a.note = problems.join('; ')
+      this.learn(kind, 'code', problems)
       // Kept so a refusal can be read afterwards: what it said, and why code said no.
       this.desk.write(join(s.folder, 'crew'), `${id}-rejected-${attempt}.json`, JSON.stringify({ problems, answer: got?.out ?? null }, null, 2))
       this.note(`${name}: REJECTED — ${a.note.slice(0, 200)}`)
@@ -324,7 +338,7 @@ export class Answers {
 
       s.plan = await this.work('analyst', 'Analyst', {
         kind: 'analyst', schema: A.SCHEMAS.method,
-        brief: (extra) => A.analyst({ question, snapshot: s.snapshot, after: s.after ?? null, note: extra }),
+        brief: (extra) => A.analyst({ question, snapshot: s.snapshot, after: s.after ?? null, note: [frozen ? '' : L.examplesNote(this.examples()), extra].filter(Boolean).join('\n\n') }),
         check: (out) => A.methodProblems(out),
       })
       if (!s.plan.answerable) {
@@ -356,6 +370,7 @@ export class Answers {
         s.openProblems = rep.pass ? [] : rep.problems.slice(0, 4)
         if (!s.openProblems.length) { this.note('Checker: the calculation passes'); break }
         this.note(`Checker found ${s.openProblems.length} problem(s): ${s.openProblems.map((p) => p.slice(0, 90)).join('; ')}`)
+        this.learn('calculator', 'checker', s.openProblems)
         if (round === 2) break
         await this.calculate(`## A second, stronger model read your calculation and found it WRONG\n${s.openProblems.map((p) => `- ${p}`).join('\n')}\n\ncalc.mjs is still in this folder. Fix exactly these and leave the rest.`)
         split = parted()
@@ -455,6 +470,30 @@ export class Answers {
     }
     this.say('[contractor] key list | key add <answer id> | key remove <number or id>')
     return 2
+  }
+
+  /** What each role is told today, and how many questions each line came from. */
+  lessonsList() {
+    const log = this.lessons()
+    const roles = [...new Set(log.map((l) => l.role))]
+    const lines = roles.flatMap((r) => L.standing(log, r).map((l) => `  ${r}: ${l.text}  — caught by ${l.source === 'checker' ? 'the checker' : 'a code check'} on ${l.times} questions`))
+    this.say(lines.length ? `[contractor] told to every new hire:\n${lines.join('\n')}` : `[contractor] nothing is standing yet — ${log.length} rejection(s) logged; a mistake is told to new hires once it shows up on ${L.LESSON_MIN} different questions`)
+    const ex = this.examples()
+    if (ex.length) this.say(`[contractor] the analyst is shown ${ex.length} approved method(s) from the answer key:\n${ex.map((e) => `  ${e.question}`).join('\n')}`)
+    return 0
+  }
+
+  /** Every question still stopped on the commissioner, newest first, with the ruling the analyst drafted. */
+  rulings() {
+    const read = (x) => { try { return JSON.parse(this.desk.read(join(this.dir, x), 'state.json')) } catch { return null } }
+    const open = this.desk.list(this.dir).map(read).filter((st) => st?.status === 'needs-you' && st.plan?.ask?.length).reverse().slice(0, 10)
+    if (!open.length) { this.say('[contractor] no question is waiting on a ruling'); return 0 }
+    for (const st of open) {
+      this.say(`\nYou asked: ${st.question}`)
+      st.plan.ask.forEach((q, i) => this.say(`  ${i + 1}. ${q}${st.plan.drafts?.[i] ? `\n     Draft ruling: ${st.plan.drafts[i]}` : ''}`))
+    }
+    this.say('\nA draft is a suggestion. Say yes, or what to change, and it is added to ops/contractor/definitions.md by pull request.')
+    return 0
   }
 
   /**

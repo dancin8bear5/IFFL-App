@@ -356,3 +356,10 @@ test('a signed-out Mac is caught before anyone is hired', async () => {
   k.repo.preflight = () => {}
   assert.equal(await k.again().build(), 0) // signing in and running build again is all it takes
 })
+
+test('the architect\'s brief carries the crew\'s merged and closed pull requests', async () => {
+  const k = crew(smooth(BP([T('calc')])))
+  k.repo.history = () => [{ title: 'Dashboard: three sections', state: 'MERGED' }, { title: 'Add a ticker', state: 'CLOSED' }]
+  await k.c.build('add a stat', { planOnly: true })
+  assert.match(k.calls[0].prompt, /CLOSED WITHOUT MERGING[\s\S]*Add a ticker/)
+})

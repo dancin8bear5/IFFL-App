@@ -164,7 +164,7 @@ const strings = { type: 'array', items: { type: 'string' } }
 export const SCHEMAS = {
   method: {
     type: 'object',
-    properties: { answerable: { type: 'boolean' }, reason: { type: 'string' }, ask: strings, title: { type: 'string' }, method: { type: 'string' }, steps: strings, shows: strings, crew: { type: 'object', properties: { second: { type: 'boolean' }, writer: { type: 'boolean' }, why: { type: 'string' } } } },
+    properties: { answerable: { type: 'boolean' }, reason: { type: 'string' }, ask: strings, drafts: strings, title: { type: 'string' }, method: { type: 'string' }, steps: strings, shows: strings, crew: { type: 'object', properties: { second: { type: 'boolean' }, writer: { type: 'boolean' }, why: { type: 'string' } } } },
     required: ['answerable'],
   },
   calc: { type: 'object', properties: { done: { type: 'boolean' }, summary: { type: 'string' }, notes: { type: 'string' } }, required: ['done', 'summary'] },
@@ -240,7 +240,7 @@ ${after ? `${AFTER(after)}Write the FULL method for the new question, not a list
 
 ## Your job
 1. Read \`definitions.md\` and the data guide. Look at the real rows — grep the CSVs — so the method uses columns and values that exist.
-2. If a term in the question changes the answer and \`definitions.md\` does not settle it, STOP: answer \`answerable: false\` and put the exact question(s) for the commissioner in \`ask\`. Do not pick a meaning for him.
+2. If a term in the question changes the answer and \`definitions.md\` does not settle it, STOP: answer \`answerable: false\` and put the exact question(s) for the commissioner in \`ask\`. Do not pick a meaning for him. In \`drafts\`, one per question and in the same order, write the ruling you would SUGGEST, in the plain style of \`definitions.md\` — he will accept it, change it or throw it away, and nothing is computed from it until he does.
 3. If the data on the desk cannot answer it, answer \`answerable: false\` with the \`reason\`.
 4. Otherwise answer \`answerable: true\` with: a short \`title\`; the \`method\` in plain English a non-programmer can follow; the \`steps\` a programmer will implement, naming the files, record types, columns and filters exactly; and \`shows\` — the facts and tables the report should contain.
 5. Choose the crew in \`crew\`. A calculator and a checker are always hired. You decide two things, and say why in \`crew.why\`:
@@ -415,7 +415,7 @@ export function reportHtml(s) {
   const doubts = s.openProblems ?? []
   const caveats = [...new Set([...(w?.caveats ?? []), ...(s.caveats ?? []), ...(r?.notes ?? [])])]
   const body = s.status === 'needs-you'
-    ? `<section class="warn"><h2>I need something from you first</h2>${plan.reason ? `<p>${esc(plan.reason)}</p>` : ''}${plan.ask?.length ? `<ul>${plan.ask.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}<p class="dim">Answer in the same question and ask again, or have the term added to <code>ops/contractor/definitions.md</code>.</p></section>`
+    ? `<section class="warn"><h2>I need something from you first</h2>${plan.reason ? `<p>${esc(plan.reason)}</p>` : ''}${plan.ask?.length ? `<ul>${plan.ask.map((q, i) => `<li>${esc(q)}${plan.drafts?.[i] ? `<br><span class="dim">Draft ruling, yours to accept or change:</span> ${esc(plan.drafts[i])}` : ''}</li>`).join('')}</ul>` : ''}<p class="dim">Answer in the same question and ask again, or have the term added to <code>ops/contractor/definitions.md</code>.</p></section>`
     : s.status !== 'done'
       ? `<section class="warn"><h2>Stopped</h2><p>${esc(s.log.at(-1) ?? '')}</p></section>`
       : [

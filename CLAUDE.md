@@ -290,6 +290,23 @@ cd ~/claude-agents/iffl-web-app && git pull --no-rebase origin claude/insanity-l
     and may drop the writer; it must say why. Code compares the two
     outputs; where they part the checker sees both. `ask --twice` forces
     the second. Calculator and checker are never optional.
+  - **What the crew learns, and from whom** (Nov 28, 2026). No model is
+    retrained; learning is text added to the next hire's brief, built by
+    `ops/contractor/learn.mjs`. Every line traces to the commissioner or to
+    code, never to a hire's view of its own work:
+    - **Mistakes.** A code check's rejection, or a checker finding that made
+      the calculator fix its file, is logged in
+      `out/contractor/answers/lessons.json` (the Mac only). Once the same
+      mistake shows on TWO different questions, every new hire in that job
+      is told it. `lessons` prints what is being told.
+    - **Approved methods.** The analyst is shown the methods of the last four
+      answers on the key. Never during `exam --full` — that would hand over
+      the answer being examined.
+    - **Draft rulings.** An analyst that stops on an undefined term also
+      drafts the ruling it would suggest. `rulings` lists them. Nothing is
+      computed from a draft; it becomes law only in `definitions.md`.
+    - **Pull requests.** The architect is shown this crew's merged and closed
+      pull requests (titles only). Closing one is how you say no.
   - **The answer key** (Nov 28, 2026). `key add <id>` approves an answer;
     `exam` re-runs every approved calculation on the data it was approved
     on and names any number that moved — no hires, run it after touching

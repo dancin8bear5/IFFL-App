@@ -35,10 +35,18 @@
 // reorder and re-column it; see services/dashboardLayout.js.
 
 export const DASHBOARD_SECTIONS = [
+  // HIDDEN, NOT REMOVED (Nov 28, 2026) — the commissioner asked the
+  // Dashboard to show only Standings, Team TDA and My Team; this component,
+  // its Firestore data and its Admin → Areas kill switch (if any) are
+  // unchanged; restoring the section is re-adding its line here and its
+  // NODES entry in DashboardView.jsx. Applies below to: closed, playoffs,
+  // calendar, messages, feed, rankings, odds, archive, rules, offers,
+  // history, match, trades and ledger.
+  //
   // The calendar leads (Sep 29, 2026): it is the one block that is useful
   // in every phase and to every member, and it is three short tiles.
-  { key: 'calendar',  label: 'League calendar',        glyph: '🗓️' },
-  { key: 'closed',    label: 'Rosters-frozen notice',  glyph: '🔒', phases: ['dead'] },
+  //   { key: 'calendar',  label: 'League calendar',        glyph: '🗓️' },
+  //   { key: 'closed',    label: 'Rosters-frozen notice',  glyph: '🔒', phases: ['dead'] },
   // In-season only, current season only — past seasons live in History.
   // First on the page since Oct 1, 2026 (the animated StandingsReel). It
   // LEADS in the regular season, so it stays on top whatever Admin → Layout
@@ -60,40 +68,40 @@ export const DASHBOARD_SECTIONS = [
   //   { key: 'live',    label: 'Live scoreboard',      glyph: '📡', phases: ['regular', 'playoffs'] },
   // Gated on weeks PLAYED as well as phase — nothing playoff-shaped shows
   // until every regular-season week is in. See services/playoffs.js.
-  { key: 'playoffs',  label: 'Playoff bracket',        glyph: '🏆', phases: ['regular', 'playoffs'], lead: ['playoffs'] },
+  //   { key: 'playoffs',  label: 'Playoff bracket',        glyph: '🏆', phases: ['regular', 'playoffs'], lead: ['playoffs'] },
   { key: 'tda',       label: 'Team TDA',               glyph: '💰' },
-  { key: 'messages',  label: 'League messages',        glyph: '💬' },
+  //   { key: 'messages',  label: 'League messages',        glyph: '💬' },
   // Recaps, trade write-ups, record alerts and calendar notices, written
   // and published by Cloud Functions the moment their data lands
   // (functions/leagueFeed.js). Every phase: trades happen all year. Leads
   // the RAIL since Nov 25, 2026 — it is the one thing on the page that is
   // new every week, and the rail is where the league's reading lives. Shows
   // the last two weeks; older posts are on the archive page.
-  { key: 'feed',      label: 'League Feed',            glyph: '📰', rail: true, railSafe: true },
+  //   { key: 'feed',      label: 'League Feed',            glyph: '📰', rail: true, railSafe: true },
   // The two long reads of the preseason. Each shows here for its first two
   // weeks only, then moves to the archive (services/archive.js) — so in
   // season these two entries usually render nothing.
-  { key: 'rankings',  label: 'Power Rankings',         glyph: '📊', rail: true, railSafe: true },
-  { key: 'odds',      label: 'Championship odds',      glyph: '🎰', rail: true, railSafe: true, phases: ['preseason', 'regular'] },
+  //   { key: 'rankings',  label: 'Power Rankings',         glyph: '📊', rail: true, railSafe: true },
+  //   { key: 'odds',      label: 'Championship odds',      glyph: '🎰', rail: true, railSafe: true, phases: ['preseason', 'regular'] },
   // Appears once anything has been replaced or is more than two weeks old —
   // see services/archive.js. Until then the tile would lead to an empty page.
-  { key: 'archive',   label: 'Article archive',        glyph: '🗄️', rail: true, railSafe: true },
-  { key: 'rules',     label: 'Rules & reminders',      glyph: '📜', rail: true, railSafe: true },
-  { key: 'offers',    label: 'Incoming trade offers',  glyph: '✉️' },
+  //   { key: 'archive',   label: 'Article archive',        glyph: '🗄️', rail: true, railSafe: true },
+  //   { key: 'rules',     label: 'Rules & reminders',      glyph: '📜', rail: true, railSafe: true },
+  //   { key: 'offers',    label: 'Incoming trade offers',  glyph: '✉️' },
   // HIDDEN, NOT REMOVED (Sep 26, 2026) — off the Dashboard pending a rework.
   // The card, the overlay, Admin → Parlay and its Areas kill switch are all
   // still wired; restoring it is re-adding this line and its node in
   // DashboardView:
   //   { key: 'parlay',  label: 'Low Points Parlay',    glyph: '🎯', phases: ['regular'] },
   { key: 'team',      label: 'My Team card',           glyph: '🏈' },
-  { key: 'history',   label: 'History & Trophy tiles', glyph: '📚', rail: true, railSafe: true },
-  { key: 'match',     label: 'Trade match banner',     glyph: '⇄',  rail: true, railSafe: true },
+  //   { key: 'history',   label: 'History & Trophy tiles', glyph: '📚', rail: true, railSafe: true },
+  //   { key: 'match',     label: 'Trade match banner',     glyph: '⇄',  rail: true, railSafe: true },
   // REMOVED (Sep 28, 2026) — duplicated the Team TDA strip, which shows the
   // same twelve teams and links to the same rosters. Its belts moved onto
   // the TDA tiles. Restoring it is re-adding this line and its node:
   //   { key: 'teams',   label: 'All teams grid',       glyph: '👥' },
-  { key: 'trades',    label: 'Recent trades',          glyph: '🤝' },
-  { key: 'ledger',    label: 'Transaction log',        glyph: '🧾' },
+  //   { key: 'trades',    label: 'Recent trades',          glyph: '🤝' },
+  //   { key: 'ledger',    label: 'Transaction log',        glyph: '🧾' },
 ]
 
 export const SECTION_KEYS = DASHBOARD_SECTIONS.map((s) => s.key)

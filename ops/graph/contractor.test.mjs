@@ -363,3 +363,27 @@ test('the architect\'s brief carries the crew\'s merged and closed pull requests
   await k.c.build('add a stat', { planOnly: true })
   assert.match(k.calls[0].prompt, /CLOSED WITHOUT MERGING[\s\S]*Add a ticker/)
 })
+
+// ── a lasting agent ────────────────────────────────────────────
+const AGENT_SRC = "export function run({ files, last, now }) {\n  return { headline: 'Nothing moved', alert: false, facts: [], tables: [], notes: [] }\n}\n"
+const AGENT_FOLDER = {
+  'manifest.json': JSON.stringify({ id: 'rank-watch', name: 'Rank watch', what: 'Tells you when the scoring order of the league changes.', schedule: { weekday: 2, hour: 7 }, live: ['weekly-scores.json'] }),
+  'agent.mjs': AGENT_SRC,
+  'agent.test.mjs': "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { run } from './agent.mjs'\ntest('quiet', () => assert.equal(run({ files: {}, last: null, now: 'x' }).alert, false))\ntest('alerts', () => assert.equal(typeof run({ files: {}, last: null, now: 'x' }).alert, 'boolean'))\n",
+  'README.md': 'Rank watch. Every Tuesday morning it compares the scoring order of the league with last week and tells you only when it changed. Switch it off with agent remove.',
+}
+
+test('an agent trade is judged on what its files say; a bad one gets one more try', async () => {
+  const bp = BP([T('watch', 'agent')])
+  let disk = {}
+  const write = (repo, folder) => { disk = folder; repo.pending = Object.keys(folder).map((n) => f(`ops/agents/rank-watch/${n}`)) }
+  const k = crew(smooth(bp, {
+    2: (call, repo) => { write(repo, { ...AGENT_FOLDER, 'agent.mjs': `import fs from 'node:fs'\n${AGENT_SRC}` }); return { done: true, summary: 'wrote it' } },
+    3: (call, repo) => { assert.match(call.prompt, /REJECTED|rejected/); assert.match(call.prompt, /imports nothing/); write(repo, AGENT_FOLDER); return { done: true, summary: 'fixed it' } },
+  }))
+  k.repo.read = (wt, path) => disk[path.split('/').pop()] ?? ''
+  assert.equal(await k.c.build('every Tuesday tell me when the scoring order changes'), 0)
+  assert.deepEqual(k.repo.checks[0], ['agents-test'])
+  assert.ok(k.repo.checks.at(-1).includes('agents-test'))
+  assert.match(k.repo.prs[0].body, /LASTING agent/)
+})

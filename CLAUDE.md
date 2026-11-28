@@ -237,7 +237,8 @@ cd ~/claude-agents/iffl-web-app && git pull --no-rebase origin claude/insanity-l
   - Wider than a scout on purpose — it builds what was ASKED, so rules,
     functions, Admin and `firestoreService.js` are allowed and are named in
     the pull request under "Look at this before merging". Still off limits:
-    `.github/`, `ops/`, `data/`, dependencies, `.env`, plists.
+    `.github/`, `ops/` (but see lasting agents below), `data/`,
+    dependencies, `.env`, plists.
   - Problems the inspector still lists after one fix round open the pull
     request as a DRAFT with them at the top, rather than dropping the work.
   - The record is `out/contractor/build/` (`tree.html` = who made whom, and
@@ -327,6 +328,31 @@ cd ~/claude-agents/iffl-web-app && git pull --no-rebase origin claude/insanity-l
       GitHub refuses the merge if the branch moved after it was judged.
     - `ops/com.iffl.contractor-review.plist` (Sundays 6pm) is **NOT installed
       by default**; installing it means registering it as a unit.
+  - **Lasting agents — the one thing a build leaves running** (Nov 28, 2026).
+    Ask for something that keeps going ("every Tuesday tell me when…") and the
+    crew writes ONE new folder, `ops/agents/<id>/`: `manifest.json`,
+    `agent.mjs`, `agent.test.mjs`, `README.md`. Rules: `ops/contractor/agents.mjs`.
+    - **It is one pure function**, `run({files, last, now})`, that imports
+      nothing. The contractor's own runner hands it the league files (and the
+      live files its manifest names, from the same four collections), runs it
+      sealed like a calculation, and takes back a headline, a yes-or-no
+      `alert`, facts and tables. `last` — its previous result — is its only
+      memory. It cannot use the network, write, hire, post or change the site.
+    - **The crew adds an agent; it never edits one**, and never anything else
+      under `ops/`. An existing agent is changed by hand.
+    - **No hire writes a schedule.** `agent install <id>` describes;
+      `agent install <id> --yes` does one trial run, then writes the launchd
+      file itself (`com.iffl.agent-<id>`, once a day at most, able to start
+      only `ops/contractor-agent.sh <id>`) and runs the estate's
+      `register_launchd_units.py --auto`. It refuses a folder that differs
+      from `main`. **Merged but not installed = does nothing.**
+    - `agent run <id>` runs one now; reports are `out/agents/<id>/report.html`,
+      private to the Mac. A scheduled run notifies only on an alert or a
+      failure. `agent remove <id> --yes` unloads it and moves its schedule
+      file to `~/claude-agents/_to_delete`.
+    - A pull request that adds one touches `ops/`, so it never merges itself.
+      `ops/graph/agents.test.mjs` holds every agent folder to the rules and
+      runs its tests in CI.
   - **The answer key** (Nov 28, 2026). `key add <id>` approves an answer;
     `exam` re-runs every approved calculation on the data it was approved
     on and names any number that moved — no hires, run it after touching

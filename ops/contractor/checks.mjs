@@ -10,6 +10,11 @@
 // functions, scripts, security rules, docs. What it still cannot touch is
 // anything that runs by itself on the Mac, how the app deploys, what it
 // depends on, secrets, and the league's committed history.
+//
+// One exception, and it is narrow: a LASTING AGENT (./agents.mjs) — four
+// named files in a NEW folder under ops/agents/. The crew may add one; it may
+// never change one that exists, and never anything else under ops/.
+import { AGENT_FILES, AGENT_PATH, agentIds } from './agents.mjs'
 
 export const CAPS = {
   trades: 6, // trades and helpers together
@@ -28,11 +33,12 @@ export const AREAS = {
   scripts: { label: 'data scripts', allow: [/^web\/scripts\//], tests: [] },
   rules: { label: 'security rules', allow: [/^firestore\.rules$/, /^firestore\.indexes\.json$/, /^tests\/rules\/[^/]+\.m?js$/], tests: [] },
   docs: { label: 'notes and docs', allow: [/^docs\//, /^CLAUDE\.md$/], tests: [] },
+  agent: { label: 'a lasting agent: one new folder, ops/agents/<id>/', allow: [AGENT_PATH], show: 'ops/agents/<id>/ (manifest.json, agent.mjs, agent.test.mjs, README.md)', tests: ['agents-test'] },
 }
 
 const NEVER = [
   [/^\.github\//, 'how the app deploys'],
-  [/^ops\//, 'jobs that run on the Mac'],
+  [/^ops\/(?!agents\/[a-z][a-z0-9-]{1,30}\/[^/]+$)/, 'jobs that run on the Mac'],
   [/^data\//, "the league's committed history"],
   [/(^|\/)\.env/, 'environment files'],
   [/(^|\/)package(-lock)?\.json$/, 'dependencies'],
@@ -51,6 +57,7 @@ const FLAGS = [
   [/^web\/src\/services\/firestoreService\.js$/, 'Changes how the app reads and writes the database.'],
   [/^web\/src\/views\/(AdminView|LoginView)\.jsx$/, 'Changes the Admin or sign-in screen.'],
   [/^web\/scripts\//, 'Adds or changes a script. Nothing has run it — you run scripts by hand.'],
+  [/^ops\/agents\//, 'Adds a LASTING agent: code that would run on this Mac on a schedule. Merging does not start it — it runs only after you install it (`node ops/graph/contractor.mjs agent install <id>` shows what it would do). Read its README and agent.mjs first.'],
 ]
 
 const ID = /^[a-z][a-z0-9-]{1,30}$/
@@ -123,8 +130,13 @@ export function diffProblems(files, area = null, { allowEmpty = false } = {}) {
       continue
     }
     if (f.status === 'D') out.push(`${p}: the crew may not delete files`)
+    const ag = AGENT_PATH.exec(p)
+    if (ag && !AGENT_FILES.includes(ag[2])) out.push(`${p}: an agent folder holds only ${AGENT_FILES.join(', ')}`)
+    // Judged on the whole build, where the diff is against main: the crew adds an agent, it never edits one.
+    if (ag && !area && f.status !== 'A') out.push(`${p}: this agent already exists — the crew may add a lasting agent, never change one`)
     if (/\.test\.m?js$/.test(p) && f.status === 'M' && (f.deleted ?? 0) > (f.added ?? 0)) out.push(`${p}: an existing test lost more lines than it gained`)
   }
+  if (agentIds(list).length > 1) out.push(`${agentIds(list).length} agent folders touched (${agentIds(list).join(', ')}) — one lasting agent per build`)
   if (list.length > CAPS.maxFiles) out.push(`${list.length} files changed (max ${CAPS.maxFiles})`)
   const lines = list.reduce((n, f) => n + (f.added ?? 0) + (f.deleted ?? 0), 0)
   if (lines > CAPS.maxLines) out.push(`${lines} lines changed (max ${CAPS.maxLines})`)
@@ -139,7 +151,7 @@ export function flags(files) {
 /** Which test runs a finished build needs. */
 export function finalTests(files) {
   const touched = (area) => (files ?? []).some((f) => AREAS[area].allow.some((re) => re.test(String(f.path ?? ''))))
-  return ['web-test', 'web-build', ...(touched('functions') ? ['functions-test'] : [])]
+  return ['web-test', 'web-build', ...(touched('functions') ? ['functions-test'] : []), ...(touched('agent') ? ['agents-test'] : [])]
 }
 
 /** Why the inspector's report cannot be used. [] means it can. */

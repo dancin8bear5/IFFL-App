@@ -3,11 +3,12 @@
 // (out/contractor/build/crew/<id>/brief.md), so what an agent was told is
 // always readable afterwards.
 import { AREAS, CAPS } from './checks.mjs'
+import { AGENT_CONTRACT } from './agents.mjs'
 
-const areaList = Object.entries(AREAS).map(([k, a]) => `  - \`${k}\` — ${a.label}: ${a.allow.map((re) => re.source.replace(/\\\//g, '/').replace(/^\^/, '').replace(/\\\./g, '.')).join(', ')}`).join('\n')
+const areaList = Object.entries(AREAS).map(([k, a]) => `  - \`${k}\` — ${a.label}: ${a.show ?? a.allow.map((re) => re.source.replace(/\\\//g, '/').replace(/^\^/, '').replace(/\\\./g, '.')).join(', ')}`).join('\n')
 
 const HOUSE_RULES = `## House rules (checked by code after you finish — a change that breaks one is thrown away)
-- Never touch: \`.github/\`, \`ops/\`, \`data/\`, any \`.env\`, \`package.json\` / \`package-lock.json\`, \`firebase.json\`, keys or \`.plist\` files. No new dependencies.
+- Never touch: \`.github/\`, \`ops/\` (the one exception: a trade whose area is \`agent\` adds its own new folder \`ops/agents/<id>/\`), \`data/\`, any \`.env\`, \`package.json\` / \`package-lock.json\`, \`firebase.json\`, keys or \`.plist\` files. No new dependencies.
 - Do not delete files. Do not weaken or remove an existing test to make the suite pass.
 - This repository is PUBLIC. Never write a member's email, a Firebase UID, a secret, or unreleased Power Rankings text into any file.
 - Do not commit, push, deploy or open anything. Only edit files. The contractor does the rest.
@@ -91,7 +92,12 @@ ${areaList}
 - Use as FEW trades as the job needs — one is fine for a small change. Split by real seams (a pure calculation with its tests; the screen that shows it; a server function; a security rule), never to fill slots.
 - You may mark at most ONE trade — only one with a job big enough to split in two — \`"lead": true\`. A lead hires up to ${CAPS.helpers} helpers of its own, writes their briefs, and joins their work.
 - Size limit: trades, plus ${CAPS.helpers} if you mark a lead, must be ${CAPS.trades} or fewer. The whole build: at most ${CAPS.maxFiles} files and ${CAPS.maxLines} changed lines.
+- If the commissioner asked for something that KEEPS RUNNING by itself ("every Monday tell me…", "watch for…", "let me know when…"), that is a lasting agent: ONE trade in the \`agent\` area, usually the only trade. Give it the \`<id>\`, the schedule, which live files it needs and exactly when it should alert. If what was asked needs the network, a write, a post to the league or a hire on a schedule, a lasting agent cannot do it — answer \`buildable: false\` and say what it could do instead. Put "install it: node ops/graph/contractor.mjs agent install <id>" in \`needsYou\`.
 - A new Firestore collection read by the browser needs a rule (\`rules\` area) or \`npm test\` fails. New calculations go in pure functions under \`web/src/services/\` with a \`*.test.js\` beside them.
+
+## What a lasting agent is
+
+${AGENT_CONTRACT}
 
 ${HOUSE_RULES}`
 
@@ -104,9 +110,9 @@ Read first: \`.contractor/blueprint.json\` (the whole design — its "contract" 
 
 const tradeTail = (area) => `## Your area: \`${area}\` — ${AREAS[area].label}
 
-You may create or change files ONLY here: ${AREAS[area].allow.map((re) => `\`${re.source.replace(/\\\//g, '/').replace(/^\^/, '').replace(/\\\./g, '.')}\``).join(', ')}. If the job cannot be done without a file outside it, stop and say so (\`done: false\`) — do not touch it.
+You may create or change files ONLY here: ${AREAS[area].show ? `\`${AREAS[area].show}\`` : AREAS[area].allow.map((re) => `\`${re.source.replace(/\\\//g, '/').replace(/^\^/, '').replace(/\\\./g, '.')}\``).join(', ')}. If the job cannot be done without a file outside it, stop and say so (\`done: false\`) — do not touch it.
 
-When you think you are done, run the checks from the repo root (only these commands are permitted): \`npm --prefix web test\`, \`npm --prefix web run build\`, \`node --test <file>\`. They are run again after you finish by something that does not take your word for it.
+${area === 'agent' ? `## What you are building\n\n${AGENT_CONTRACT}\n\nRun its tests with \`node --test ops/agents/<id>/agent.test.mjs\`.\n\n` : ''}When you think you are done, run the checks from the repo root (only these commands are permitted): \`npm --prefix web test\`, \`npm --prefix web run build\`, \`node --test <file>\`. They are run again after you finish by something that does not take your word for it.
 
 ${HOUSE_RULES}
 

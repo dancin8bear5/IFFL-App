@@ -11,6 +11,7 @@
 //   node ops/graph/contractor.mjs refresh <id|last>               the same calculation on fresh data — no hires
 //   node ops/graph/contractor.mjs repeat add|list|remove|run      answers refreshed after every week's scores
 //   node ops/graph/contractor.mjs share <id|last> [--yes]         preview / publish an answer on the League Feed
+//   node ops/graph/contractor.mjs inbox                           answer what was asked from the phone (Admin → Ask)
 //   node ops/graph/contractor.mjs build --answer <id>             put that answer on the site, as a pull request
 //   node ops/graph/contractor.mjs reset                           shelve the current build (nothing is deleted)
 //
@@ -51,7 +52,7 @@
 //
 // Hand-run. No schedule, no secrets, nothing registered.
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { claude, models } from './scouts.mjs'
@@ -59,7 +60,7 @@ import { parseGitDiff } from '../scouts/policy.mjs'
 import { AREAS, MAX_HIRES, blueprintProblems, diffProblems, finalTests, flags, planProblems, reportProblems, slug } from '../contractor/checks.mjs'
 import * as briefs from '../contractor/briefs.mjs'
 import { treeHtml } from '../contractor/tree.mjs'
-import { Answers, answerForBuild } from './answer.mjs'
+import { Answers, answerForBuild, realDesk } from './answer.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -489,8 +490,8 @@ function notify(text) {
 
 async function main(argv) {
   const [cmd, ...rest] = argv
-  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share'].includes(cmd)) {
-    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 15).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
+  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox'].includes(cmd)) {
+    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
     return 2
   }
   const c = new Contractor({ dir: join(ROOT, 'out/contractor'), app: readFileSync(join(ROOT, 'ops/scouts/prompts/_shared.md'), 'utf8').trim() })
@@ -503,6 +504,23 @@ async function main(argv) {
     const code = await a.ask(rest.filter((x, i) => i !== at && (at < 0 || i !== at + 1)).join(' ').trim(), { after: at >= 0 ? rest[at + 1] : null })
     if (a.state) notify(a.state.status === 'done' ? `Answer ready: ${a.state.plan?.title}` : a.state.status === 'needs-you' ? 'The analyst needs something defined first' : `Stopped — ${a.state.log.at(-1)?.slice(10, 150)}`)
     return code
+  }
+  if (cmd === 'inbox') {
+    // One at a time: a knock every 5 minutes must not start a second crew on the same question.
+    const lock = join(ROOT, 'out/contractor/inbox.lock')
+    const HOUR = 60 * 60 * 1000
+    if (existsSync(lock) && Date.now() - statSync(lock).mtimeMs < 2 * HOUR) return 0
+    mkdirSync(dirname(lock), { recursive: true })
+    writeFileSync(lock, String(process.pid))
+    try {
+      const a = new Answers({ dir: answers, hire: hireClaude, desk: { ...realDesk(), show() {} } })
+      const { answered } = await a.inbox()
+      if (answered) notify(`${answered} question(s) from your phone answered`)
+      return 0
+    } catch (e) {
+      console.log(`[contractor] inbox: ${e.message}`)
+      return 1
+    } finally { rmSync(lock, { force: true }) }
   }
   if (['refresh', 'repeat', 'share'].includes(cmd)) {
     const a = new Answers({ dir: answers, hire: hireClaude })

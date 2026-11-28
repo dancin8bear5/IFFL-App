@@ -30,6 +30,7 @@ test('feedMeta labels each type and survives an unknown one', () => {
   assert.equal(feedMeta(posts[0]).kicker, 'Week 11 · Game recap')
   assert.equal(feedMeta(posts[3]).kicker, 'Trade')
   assert.equal(feedMeta({ type: 'rumor' }).kicker, 'League news')
+  assert.equal(feedMeta({ type: 'answer' }).kicker, 'By the numbers') // a contractor answer the commissioner shared
   assert.equal(feedMeta(undefined).glyph, '📰')
 })
 

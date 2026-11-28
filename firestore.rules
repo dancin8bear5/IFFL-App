@@ -248,6 +248,23 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
+    // The contractor's inbox (Admin → Ask). The commissioner asks a question
+    // from any browser; his Mac answers it and writes the private report
+    // back to the same document with the admin login. Nobody else can read
+    // one, and no browser can edit or delete one — a request is exactly what
+    // he typed, and the answer is exactly what the Mac wrote.
+    match /contractorAsks/{askId} {
+      allow read: if isCommissioner();
+      allow create: if isCommissioner()
+        && request.resource.data.keys().hasOnly(['question', 'after', 'status', 'askedAt'])
+        && request.resource.data.status == 'asked'
+        && request.resource.data.question is string
+        && request.resource.data.question.size() > 0
+        && request.resource.data.question.size() <= 500
+        && request.resource.data.askedAt is timestamp;
+      allow update, delete: if false;
+    }
+
     // League Feed — recaps and trade write-ups published by Cloud Functions
     // with NO approval step (functions/leagueFeed.js). Members read what
     // isn't hidden; the commissioner's only powers are to edit the words

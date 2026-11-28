@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Answers, answerForBuild, realDesk, sealProfile } from './answer.mjs'
 const HERE = dirname(fileURLToPath(import.meta.url))
-import { calcProblems, chartsHtml, checkerProblems, encodeFields, factChanges, knownNumbers, methodProblems, LIVE, reportHtml, resultProblems, shareProblems, sharePost, trimLive, trimPlayer, wordProblems } from '../contractor/answer.mjs'
+import { askProblems, calcProblems, chartsHtml, checkerProblems, encodeFields, factChanges, knownNumbers, methodProblems, LIVE, reportHtml, resultProblems, shareProblems, sharePost, trimLive, trimPlayer, wordProblems } from '../contractor/answer.mjs'
 
 // No Claude, no database, no sandbox: a fake crew and a fake desk. What is
 // under test is the rule the mode exists for — code computes every number.
@@ -30,6 +30,9 @@ function fakeDesk(over = {}) {
     posted: {},
     async post(path, doc) { d.posted[path] = doc },
     async exists(path) { return path in d.posted },
+    inbox: [], patches: [],
+    async asks() { return d.inbox.map((x) => ({ ...x })) },
+    async patch(id, fields) { d.patches.push({ id, ...fields }); Object.assign(d.inbox.find((x) => x.id === id), fields) },
     ...over,
   }
   return d
@@ -418,4 +421,59 @@ test("a feed post is written in Firestore's own shapes, dates as timestamps", ()
   assert.deepEqual(f.week, { nullValue: null })
   assert.equal(f.body.stringValue, 'one\n\ntwo\n\nWorth knowing: through week 11')
   assert.deepEqual(f.facts.mapValue.fields.answerId, { stringValue: 'a1' })
+})
+
+// ── asking from the phone ──────────────────────────────────────
+
+test('the inbox answers what is waiting and writes the report back to the request', async () => {
+  const c = crew()
+  c.desk.inbox.push({ id: 'r1', question: 'how do WRs score against M. Zurek', status: 'asked', askedAt: '2026-11-28T15:00:00Z' }, { id: 'r0', question: 'old', status: 'done', askedAt: '2026-11-27T15:00:00Z' })
+  assert.deepEqual(await c.a.inbox(), { waiting: 1, answered: 1 })
+  assert.deepEqual(c.desk.patches.map((p) => `${p.id}:${p.status}`), ['r1:working', 'r1:done'])
+  const done = c.desk.inbox[0]
+  assert.equal(done.headline, WORDS.headline)
+  assert.equal(done.answerId, c.a.state.id)
+  assert.match(done.reportHtml, /<!doctype html>[\s\S]*WR points against M\. Zurek/)
+  assert.equal(done.question, 'how do WRs score against M. Zurek') // the request's own words are never rewritten
+})
+
+test('a follow-up from the phone stands on the earlier answer; a question for the commissioner comes back as one', async () => {
+  const c = await finished()
+  const first = c.a.state.id
+  c.a.now = () => new Date('2026-11-28T16:00:00Z')
+  c.desk.inbox.push({ id: 'r2', question: 'now only RBs', after: first, status: 'asked', askedAt: '2026-11-28T15:59:00Z' })
+  await c.a.inbox()
+  assert.equal(c.a.state.after.id, first)
+  assert.equal(c.desk.inbox[0].status, 'done')
+  const stuck = crew({ analyst: () => ({ answerable: false, reason: '', ask: ['What counts as a bust?'] }) })
+  stuck.desk.inbox.push({ id: 'r3', question: 'who was the biggest bust', status: 'asked', askedAt: '2026-11-28T15:00:00Z' })
+  await stuck.a.inbox()
+  assert.equal(stuck.desk.inbox[0].status, 'needs-you')
+  assert.equal(stuck.desk.inbox[0].note, 'What counts as a bust?')
+})
+
+test('the inbox refuses a bad request without hiring, closes a run the Mac died in, and takes three a knock', async () => {
+  const c = crew()
+  c.a.now = () => new Date('2026-11-28T16:00:00Z')
+  c.desk.inbox.push(
+    { id: 'dead', question: 'q', status: 'working', startedAt: '2026-11-28T14:00:00Z', askedAt: '2026-11-28T13:59:00Z' },
+    { id: 'live', question: 'q', status: 'working', startedAt: '2026-11-28T15:50:00Z', askedAt: '2026-11-28T15:49:00Z' },
+    { id: 'long', question: 'x'.repeat(501), status: 'asked', askedAt: '2026-11-28T15:51:00Z' },
+    { id: 'lost', question: 'and RBs?', after: 'no-such-answer', status: 'asked', askedAt: '2026-11-28T15:52:00Z' },
+  )
+  await c.a.inbox()
+  const by = Object.fromEntries(c.desk.inbox.map((x) => [x.id, x]))
+  assert.equal(by.dead.status, 'stopped')
+  assert.match(by.dead.note, /Ask it again/)
+  assert.equal(by.live.status, 'working')
+  assert.equal(by.long.status, 'stopped')
+  assert.match(by.lost.note, /does not have/)
+  assert.equal(c.calls.length, 0)
+  assert.match(askProblems({ question: 'q', after: '../../etc' })[0], /follow-up/)
+  const many = crew()
+  for (let i = 0; i < 5; i++) many.desk.inbox.push({ id: `m${i}`, question: `q${i}`, status: 'asked', askedAt: `2026-11-28T15:0${i}:00Z` })
+  let t = 0
+  many.a.now = () => new Date(Date.UTC(2026, 10, 28, 16, t++))
+  assert.deepEqual(await many.a.inbox(), { waiting: 3, answered: 3 })
+  assert.deepEqual(many.desk.inbox.map((x) => x.status), ['done', 'done', 'done', 'asked', 'asked'])
 })

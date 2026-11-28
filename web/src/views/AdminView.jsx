@@ -62,6 +62,7 @@ const SECTION_GROUPS = [
       { id: 'Records',  glyph: '🏆', blurb: 'Trophy Room extremes' },
       { id: 'Messages', glyph: '💬', blurb: 'League broadcast' },
       { id: 'Notes',    glyph: '📝', blurb: 'Agent drafts — approve what + when' },
+      { id: 'Ask',      glyph: '🧠', blurb: 'Ask the contractor — private answers' },
       { id: 'Parlay',   glyph: '🎯', blurb: 'Open the week, record results' },
       { id: 'Standings', glyph: '📊', blurb: 'Records & playoff bracket' },
     ],
@@ -226,6 +227,7 @@ export default function AdminView() {
       {section === 'Feed' && <FeedSection />}
       {section === 'Messages' && <MessagesSection />}
       {section === 'Notes' && <><NotesSection /><FeedAdminSection /></>}
+      {section === 'Ask' && <AskSection />}
       {section === 'Parlay' && <ParlaySection />}
       {section === 'Standings' && <StandingsSection />}
       {section === 'Teams' && <TeamsSection />}
@@ -2731,6 +2733,115 @@ function NotesSection() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {notes.map((n) => <NoteCard key={n.id} note={n} />)}
+    </div>
+  )
+}
+
+// ── Ask (the contractor's inbox) ──────────────────────────────
+// The commissioner types a question here, from any browser. His Mac checks
+// this inbox every 5 minutes, has its crew work the answer out, and writes
+// the private report back. Nothing here is visible to the league, and the
+// rules let no browser — his included — write an answer.
+const ASK_STATE = {
+  asked: { label: 'Waiting for the Mac', color: 'var(--iff-subtext)' },
+  working: { label: 'Crew at work', color: 'var(--iff-gold)' },
+  done: { label: 'Answered', color: '#22C55E' },
+  'needs-you': { label: 'Needs you', color: 'var(--iff-accent)' },
+  stopped: { label: 'Stopped', color: '#EF4444' },
+}
+const ASK_MAX = 500
+
+function AskSection() {
+  const { isPreview } = useApp()
+  const [asks, setAsks] = useState(null)
+  const [err, setErr] = useState(null)
+  const [text, setText] = useState('')
+  const [after, setAfter] = useState(null) // { answerId, question } of the answer being followed up
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  useEffect(() => {
+    if (isPreview) { import('../data/previewData').then((d) => setAsks(d.previewAsks ?? [])); return }
+    return fs.listenToContractorAsks(setAsks, (e) => setErr(e.message))
+  }, [isPreview])
+
+  async function send() {
+    if (isPreview) { setMsg('Preview — nothing sent'); return }
+    setBusy(true); setMsg(null)
+    try {
+      await fs.askContractor(text, after?.answerId ?? null)
+      setText(''); setAfter(null); setMsg('Sent. Your Mac picks it up within 5 minutes; an answer usually takes about 10 more.')
+    } catch (e) { setMsg(`⚠️ ${e.message}`) } finally { setBusy(false) }
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div className="iff-card" style={{ padding: 14 }}>
+        <div style={{ fontSize: 15, fontWeight: 800 }}>Ask the contractor</div>
+        <div style={{ fontSize: 12, color: 'var(--iff-subtext)', margin: '4px 0 10px', lineHeight: 1.5 }}>
+          A question about the league, answered privately. Your Mac has to be on. Only you can see this page.
+        </div>
+        {after && (
+          <div style={{ fontSize: 12, color: 'var(--iff-subtext)', marginBottom: 8, display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+            <span style={{ flex: '1 1 200px', minWidth: 0, overflowWrap: 'anywhere' }}>Following up on: <b style={{ color: 'var(--iff-text)' }}>{after.question}</b></span>
+            <button className="btn-outline" onClick={() => setAfter(null)} style={{ fontSize: 12 }}>Ask something new</button>
+          </div>
+        )}
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value.slice(0, ASK_MAX))}
+          rows={3}
+          aria-label="Your question"
+          placeholder={after ? 'Now show only running backs' : 'Who is the best keeper value from 2026?'}
+          style={{ width: '100%', boxSizing: 'border-box', background: 'var(--iff-elevated)', color: 'var(--iff-text)', border: '1px solid var(--iff-border, #2A2F45)', borderRadius: 8, padding: 10, fontSize: 14, fontFamily: 'inherit', resize: 'vertical' }}
+        />
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
+          <button className="btn-primary" disabled={busy || !text.trim()} onClick={send}>{busy ? 'Sending…' : 'Ask'}</button>
+          <span style={{ fontSize: 11.5, color: 'var(--iff-subtext)' }}>{text.length}/{ASK_MAX}</span>
+          {msg && <span style={{ fontSize: 12, color: 'var(--iff-subtext)', flex: '1 1 200px', minWidth: 0 }}>{msg}</span>}
+        </div>
+      </div>
+
+      {err && <div className="iff-card" style={{ padding: 14, color: '#EF4444' }}>Couldn’t load your questions: {err}</div>}
+      {!err && !asks && <LoadingList count={2} />}
+      {!err && asks && asks.length === 0 && (
+        <div className="iff-card" style={{ padding: 16, fontSize: 13, color: 'var(--iff-subtext)' }}>Nothing asked yet.</div>
+      )}
+      {(asks ?? []).map((a) => (
+        <AskCard key={a.id} ask={a} onFollowUp={() => { setAfter({ answerId: a.answerId, question: a.question }); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+      ))}
+    </div>
+  )
+}
+
+function AskCard({ ask, onFollowUp }) {
+  const [open, setOpen] = useState(false)
+  const state = ASK_STATE[ask.status] ?? ASK_STATE.stopped
+  const when = tsDate(ask.finishedAt ?? ask.askedAt)
+  return (
+    <div className="iff-card" style={{ padding: 12 }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 13.5, fontWeight: 800, flex: '1 1 200px', minWidth: 0, overflowWrap: 'anywhere' }}>{ask.question}</span>
+        <span style={{ fontSize: 11, fontWeight: 700, color: state.color }}>{state.label}</span>
+      </div>
+      {when && <div style={{ fontSize: 11, color: 'var(--iff-subtext)', marginTop: 2 }}>{when.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{ask.after ? ' · follow-up' : ''}</div>}
+      {ask.headline && <div style={{ fontSize: 13.5, color: 'var(--iff-gold)', marginTop: 8, lineHeight: 1.45 }}>{ask.headline}</div>}
+      {ask.note && <div style={{ fontSize: 13, color: 'var(--iff-subtext)', marginTop: 8, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{ask.note}</div>}
+      {ask.status === 'done' && (
+        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          {ask.reportHtml && <button className="btn-primary" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? 'Hide report' : 'Open report'}</button>}
+          {ask.answerId && <button className="btn-outline" onClick={onFollowUp}>Ask a follow-up</button>}
+        </div>
+      )}
+      {open && ask.reportHtml && (
+        // The report is the Mac's own HTML, shown as written. `sandbox` with no
+        // allowances means it can run no script and reach nothing in this app.
+        <iframe
+          title={ask.title || 'Report'}
+          sandbox=""
+          srcDoc={ask.reportHtml}
+          style={{ width: '100%', height: '75vh', border: 0, borderRadius: 10, marginTop: 10, background: '#0A0D1A' }}
+        />
+      )}
     </div>
   )
 }

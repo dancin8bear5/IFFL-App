@@ -260,10 +260,43 @@ cd ~/claude-agents/iffl-web-app && git pull --no-rebase origin claude/insanity-l
     declines or notes), `draftPicks`, `weeklyScores`. The list is `LIVE` in
     `ops/contractor/answer.mjs`; each is fetched by the contractor's code
     with the gcloud login, field-allowlisted and handed over as a file.
-    `config/league` is never on it. The crew holds no login; nothing is
-    written.
+    `config/league` is never on it. The crew holds no login and cannot write
+    anywhere; the contractor's own two writes are listed below.
   - `build --answer <id>` turns an answer into an ordinary build (a pull
     request) with the checked calculation on the crew's desk.
+  - **Five things an answer can do next** (Nov 28, 2026):
+    - `ask --after <id|last> "…"` — a follow-up. The earlier, checked
+      `calc.mjs` is put on the desk and the crew is told what was asked
+      before, so "now only RBs" changes a calculation instead of starting one.
+    - **Charts hold no numbers.** A calculation may add `charts`, each only
+      the title of one of its tables and two of its columns; the contractor
+      draws the bar or line chart. A chart cannot show what a table does not.
+    - `refresh <id>` — the same calculation on fresh data, **no hires**, with
+      a "since last time" table (facts matched by label, compared by code).
+      There is no write-up: last week's words carry last week's numbers.
+    - `repeat add|list|remove|run` — the weekly list, in
+      `out/contractor/answers/repeat.json`. The Monday-night graph's optional
+      `answers` node runs it after the scrape. Because a refresh hires no
+      one, a signed-out Claude at midnight cannot break it.
+    - `share <id>` prints the League Feed post; `share <id> --yes` writes
+      `leagueFeed/answer-<id>`. **This and the phone inbox are the only
+      writes the contractor makes to Firestore.** Refused when the checker
+      has doubts or there is no write-up (so never a refresh), and it never
+      overwrites a post. This is NOT the "data stories" the scouts were
+      denied: these numbers were printed by sealed code, and he reads the
+      post before it goes out.
+  - **Asking from the phone — Admin → Ask** (Nov 28, 2026). The page writes
+    `contractorAsks/{id}`; the rules let only the commissioner create or read
+    one and let NO browser update one. `contractor.mjs inbox` (the Mac, every
+    5 minutes from `ops/com.iffl.contractor-inbox.plist`) answers up to three
+    a knock and writes status, headline and the whole `report.html` back,
+    shown in an `<iframe sandbox="">`. A run the Mac died in is closed out
+    after 45 minutes instead of spinning forever.
+    - **The plist is NOT installed by default**, and until the rules are
+      deployed the page cannot write. Turning it on is: deploy, copy the
+      plist to `~/Library/LaunchAgents`, `launchctl load` it, and register
+      it (`register_launchd_units.py --auto`).
+    - A knock with nothing waiting writes nothing to the log.
 - **League notes never send themselves.** Drafts are commissioner-only; only
   `sendLeagueNotes` writes `sending`/`sent`, and the rules forbid clients both.
 - **`web/src/services/rulesCoverage.test.js` fails `npm test` when a collection

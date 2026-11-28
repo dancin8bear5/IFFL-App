@@ -682,6 +682,27 @@ export function updateFeedPost(id, { title, body, hidden }) {
   return updateDoc(doc(db, 'leagueFeed', id), patch)
 }
 
+// ── The contractor's inbox (Admin → Ask) ──────────────────────
+// A question written here is picked up by the commissioner's Mac, answered
+// by its crew, and the private report written back onto the same document.
+// The rules let only the commissioner create or read one, and no browser
+// edit one — so this file has a create and a listener, and nothing else.
+export function listenToContractorAsks(callback, onError) {
+  return onSnapshot(
+    query(collection(db, 'contractorAsks'), orderBy('askedAt', 'desc'), limit(20)),
+    (snap) => callback(snapToDocs(snap)),
+    (err) => { console.error('listenToContractorAsks failed:', err); onError?.(err) },
+  )
+}
+
+/** `after` is the answerId of an earlier, finished answer this one follows up on. */
+export function askContractor(question, after = null) {
+  const q = String(question ?? '').trim()
+  if (!q) throw new Error('Type a question first')
+  if (q.length > 500) throw new Error('Keep it under 500 characters')
+  return addDoc(collection(db, 'contractorAsks'), { question: q, status: 'asked', askedAt: Timestamp.now(), ...(after ? { after } : {}) })
+}
+
 /** 'off' | 'commissioner' | 'all' — who can see the live scoreboard. */
 export function setLiveScoresMode(mode) {
   return updateDoc(doc(db, COL.config, 'league'), { liveScores: mode })

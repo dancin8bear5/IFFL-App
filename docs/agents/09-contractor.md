@@ -86,6 +86,36 @@ ends in a pull request like any other build.
 
 An answer does not resume: four hires, so a stopped one is asked again.
 
+## After an answer (Nov 28, 2026)
+
+| Command | What it does | Hires |
+|---|---|---|
+| `ask --after <id\|last> "…"` | A follow-up. Starts from the earlier checked `calc.mjs`. | the full crew |
+| `refresh <id\|last>` | The same calculation on fresh data, with what moved since. No write-up. | none |
+| `repeat add\|list\|remove\|run` | The weekly list. The Monday-night job runs it after the scrape. | none |
+| `share <id\|last>` | Prints the League Feed post. `--yes` publishes it. | none |
+| `inbox` | Answers what was asked from the phone (Admin → Ask). | the full crew |
+
+- **Charts.** `calc.mjs` may print `charts: [{ title, type: bar|line, table,
+  label, value }]`. A chart is the name of a table and two of its columns —
+  code draws it, so it cannot disagree with the table under it.
+- **Sharing.** Refused if the checker still has doubts or the answer has no
+  write-up. The post is `leagueFeed/answer-<id>`, `type: answer`; it is
+  never overwritten, and it is edited or pulled in Admin → Notes like any
+  other post.
+- **The phone.** Admin → Ask writes `contractorAsks/{id}`
+  (`question`, `after`, `status: asked`, `askedAt`). Rules: commissioner-only
+  create and read, no browser update. The Mac writes back `status`
+  (`working` → `done` | `needs-you` | `stopped`), `title`, `headline`,
+  `note`, `answerId` and `reportHtml`. Install:
+
+      cp ops/com.iffl.contractor-inbox.plist ~/Library/LaunchAgents/
+      launchctl load ~/Library/LaunchAgents/com.iffl.contractor-inbox.plist
+      python3 ~/claude-agents/agent-control-center/scripts/register_launchd_units.py --auto
+
+- **What the contractor writes to Firestore:** its own inbox documents, and
+  one feed post per `share --yes`. Nothing else, and never from a hire.
+
 ## The rules it cannot break
 
 Enforced by `ops/contractor/checks.mjs`, not by the briefs.

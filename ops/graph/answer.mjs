@@ -117,6 +117,21 @@ export function realDesk(root = ROOT) {
       const res = await fetch(`${FS_BASE}/${path}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: A.encodeFields(doc) }) })
       if (!res.ok) throw new Error(`Firestore answered ${res.status} writing ${path}`)
     },
+    /** The phone's inbox: every request, oldest first. */
+    async asks() {
+      const token = execFileSync('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+      const res = await fetch(`${FS_BASE}/contractorAsks?pageSize=200`, { headers: { Authorization: `Bearer ${token}` } })
+      if (!res.ok) throw new Error(`Firestore answered ${res.status} reading the inbox`)
+      const docs = ((await res.json()).documents ?? []).map((d) => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields ?? {}).map(([k, v]) => [k, A.decodeValue(v)])) }))
+      return docs.sort((a, b) => String(a.askedAt ?? '').localeCompare(String(b.askedAt ?? '')))
+    },
+    /** Change only the named fields of one request — never the question. */
+    async patch(id, fields) {
+      const token = execFileSync('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+      const mask = Object.keys(fields).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&')
+      const res = await fetch(`${FS_BASE}/contractorAsks/${encodeURIComponent(id)}?${mask}&currentDocument.exists=true`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: A.encodeFields(fields) }) })
+      if (!res.ok) throw new Error(`Firestore answered ${res.status} writing the inbox`)
+    },
     async exists(path) {
       const token = execFileSync('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
       const res = await fetch(`${FS_BASE}/${path}`, { headers: { Authorization: `Bearer ${token}` } })
@@ -383,6 +398,37 @@ export class Answers {
     }
     if (list.length) this.desk.write(this.dir, 'repeat.json', JSON.stringify(list, null, 2))
     return { done, stopped }
+  }
+
+  /**
+   * The phone's inbox (Admin → Ask). Answers what is waiting, a few per knock,
+   * and writes each report back to the request it came from. A run the Mac
+   * died in the middle of is closed out, never left spinning on the phone.
+   */
+  async inbox({ max = 3 } = {}) {
+    const all = await this.desk.asks()
+    const nowMs = +this.now()
+    for (const d of all.filter((x) => x.status === 'working' && nowMs - +new Date(x.startedAt ?? 0) > A.ASK_STALE_MIN * 60 * 1000)) {
+      await this.desk.patch(d.id, { status: 'stopped', finishedAt: this.now().toISOString(), note: 'The Mac stopped in the middle of this one. Ask it again.' })
+    }
+    const waiting = all.filter((x) => x.status === 'asked').slice(0, max)
+    let answered = 0
+    for (const d of waiting) {
+      const bad = A.askProblems(d)
+      if (bad.length) { await this.desk.patch(d.id, { status: 'stopped', finishedAt: this.now().toISOString(), note: bad.join('; ') }); continue }
+      await this.desk.patch(d.id, { status: 'working', startedAt: this.now().toISOString() })
+      this.state = null
+      try {
+        await this.ask(d.question.trim(), { after: d.after || null })
+      } catch (e) {
+        this.say(`[contractor] inbox: ${e.message}`)
+      }
+      const s = this.state
+      const html = s ? this.desk.read(s.folder, 'report.html') : ''
+      await this.desk.patch(d.id, s ? A.inboxResult(s, html, this.now().toISOString()) : { status: 'stopped', finishedAt: this.now().toISOString(), note: 'That follow-up names an answer this Mac does not have.' })
+      answered += 1
+    }
+    return { waiting: waiting.length, answered }
   }
 
   /** Show an answer as the League Feed post it would become; with `yes`, publish it. The only write to the live database. */

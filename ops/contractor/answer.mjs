@@ -416,3 +416,35 @@ export function encodeFields(obj) {
   }
   return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, enc(v, k)]))
 }
+
+// ── asking from the phone ──────────────────────────────────────
+// Admin → Ask writes contractorAsks/{id} = { question, after, status: 'asked',
+// askedAt }. The rules let only the commissioner create one and nobody edit
+// one from a browser; the Mac picks it up, answers it, and writes the report
+// back to the same document.
+export const ASK_MAX = 500
+export const ASK_STALE_MIN = 45 // a run still "working" after this long died with the Mac
+const REPORT_MAX = 900 * 1000 // a Firestore document holds 1MB
+
+/** Why a request from the inbox is not run. */
+export function askProblems(doc) {
+  const q = doc?.question
+  if (typeof q !== 'string' || !q.trim()) return ['the question is empty']
+  if (q.length > ASK_MAX) return [`the question is over ${ASK_MAX} characters`]
+  if (doc.after != null && !/^[a-z0-9-]{1,80}$/.test(String(doc.after))) return ['the follow-up does not name a real answer']
+  return []
+}
+
+/** What goes back to the phone when a run ends, from the answer's saved state. */
+export function inboxResult(s, html, now) {
+  const status = ['done', 'needs-you', 'stopped'].includes(s?.status) ? s.status : 'stopped'
+  const note = status === 'needs-you' ? (s.plan?.reason || (s.plan?.ask ?? []).join(' / ')) : status === 'stopped' ? String(s?.log?.at(-1) ?? 'it stopped').replace(/^\S+\s+STOPPED: /, '') : ''
+  const fits = typeof html === 'string' && html.length <= REPORT_MAX
+  return {
+    status, finishedAt: now, answerId: s?.id ?? '',
+    title: s?.plan?.title ?? '', headline: s?.words?.headline ?? '',
+    note: String(note).slice(0, 600),
+    reportHtml: fits ? html : '',
+    ...(fits ? {} : { note: `${String(note).slice(0, 400)} The report is too large for the phone — open it on the Mac.`.trim() }),
+  }
+}

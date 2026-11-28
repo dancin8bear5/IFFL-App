@@ -30,11 +30,33 @@ that changes the answer is not yours to define: the analyst stops and asks.
 - Show plain points per dollar beside it, but do not rank by it.
 
 ## Analyze a trade
+A trade is judged TWICE — for this year and for next year (ruled Nov 28,
+2026). One team may be buying points now while the other is buying picks
+and cheap keepers for next season; a single verdict hides that. Report the
+two parts separately, in this order, and never add them into one score.
+
+**This year — who got points now**
 - **Points:** what each side's players scored since the trade date, counting
   only the weeks they were started. Bench points are shown separately.
-- **Cap:** how each team's committed dollars changed, this season and next.
-- **Picks:** listed with round, and slot if known. No point value until used.
-- **Verdict:** one paragraph, after the numbers.
+- **Who they are:** each player's season to date — points, games, and
+  points per game — so one week since the trade is not the whole picture.
+  Say which week it runs through.
+- **Cap:** how each team's committed dollars changed this season.
+
+**Next year — who is set up better**
+- **Keepers:** for every player in the trade, next year's keeper price (the
+  rule under Money) beside his points per game this season, and his keeper
+  value at THAT price (the Keeper value rule, with next year's price in
+  place of this year's). A player who would be dropped rather than kept
+  is listed as such, not valued.
+- **Picks:** listed with round, and slot if known, and who holds each now.
+  No point value until used.
+- **Cap:** each team's committed dollars next year if every traded player
+  is kept.
+
+**Verdict:** two short paragraphs after the numbers — who came out ahead
+this year, and who is better set for next year. They may be different
+teams; say so plainly. Do not name one overall winner.
 - TMR rankings are not used.
 
 ## Scores against a team, by position

@@ -18,6 +18,17 @@ that changes the answer is not yours to define: the analyst stops and asks.
 - Next year's price = this year's price + $5 × contract year
   (contract year = season − purchaseYear + 1). A kept waiver pickup enters at $2.
 
+## Games
+- **A game** is an NFL football game the player actually played in —
+  typically one a week (ruled Nov 28, 2026). It is NOT a week he sat on a
+  fantasy roster: a bye week, a week on IR or a week he was inactive is no
+  game.
+- **Points per game** = his points ÷ the games he played.
+- **How to count it from the data:** the weekly rows carry no "played"
+  flag. Count a `PlayerWeek` row as a game when `WeeklyPoints` is not 0.
+  This misses a player who played and scored exactly 0; say so in a note,
+  with how many of his rows were 0. Never divide by the number of rows.
+
 ## Keeper value
 - Lowest price with highest output is the ideal player.
 - **Who counts:** kept players only.
@@ -42,8 +53,8 @@ two parts separately, in this order, and never add them into one score.
 **This year — who got points now**
 - **Points:** what each side's players scored since the trade date, counting
   only the weeks they were started. Bench points are shown separately.
-- **Who they are:** each player's season to date — points, games, and
-  points per game — so one week since the trade is not the whole picture.
+- **Who they are:** each player's season to date — points, games played
+  (see Games), and points per game — so one week since the trade is not the whole picture.
   Say which week it runs through.
 - **Cap:** how each team's committed dollars changed this season.
 

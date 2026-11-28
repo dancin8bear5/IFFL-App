@@ -342,7 +342,7 @@ export class Answers {
       const parted = () => {
         if (!sec) return ''
         const c = this.compareSecond(sec)
-        this.note(c.missing.length || c.extra.length ? `The two calculations part on ${c.missing.length + c.extra.length} headline number(s) — the checker is shown both` : `The two calculations agree on all ${c.agreed} headline number(s)`)
+        this.note(c.missing.length || c.extra.length ? `${c.missing.length + c.extra.length} headline number(s) appear in only one of the two calculations (${c.agreed} agree) — the checker is shown both` : `The two calculations agree on all ${c.agreed} headline number(s)`)
         return c.missing.length || c.extra.length ? A.secondDisagrees(c) : ''
       }
       let split = parted()

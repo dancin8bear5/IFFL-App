@@ -89,5 +89,11 @@ teams; say so plainly. Do not name one overall winner.
   team totals only — player lines are in the history CSV.
 - The history CSV has every lineup and score by week (`PlayerWeek`,
   `TeamWeek`), and drafts through 2025. It has no 2026 draft rows.
+  **It DOES hold the season in progress**, whatever its file name
+  (`…2008-2025.csv`) or an older guide says: 2026 `PlayerWeek` and
+  `TeamWeek` rows are added every week. `Season` is the SECOND column
+  (`RecordType,Season,Week,…`), so a search for lines starting `2026,`
+  finds nothing. Count rows where the Season column is 2026 before saying
+  a season is missing.
 - Team names in the CSV are ESPN's; `espn-team-identity-map.json` names the
   owner for each season. Owners are how the commissioner asks.

@@ -291,7 +291,22 @@ test('--no-pr builds and inspects but opens nothing', async () => {
   const { c, repo } = crew(smooth(BP([T('calc')])))
   assert.equal(await c.build('add a thing', { noPr: true }), 0)
   assert.equal(repo.prs.length, 0)
-  assert.equal(c.state.status, 'done')
+  assert.equal(c.state.status, 'held')
+})
+
+test('a held build opens its pull request on the next `build`, hiring no one again', async () => {
+  const k = crew(smooth(BP([T('calc')])))
+  assert.equal(await k.c.build('add a thing', { noPr: true }), 0)
+  const hired = k.calls.length
+  assert.equal(await k.again().build('add a thing', { noPr: true }), 0)
+  assert.equal(k.repo.prs.length, 0)
+  assert.equal(await k.again().build(), 0)
+  assert.equal(k.repo.prs.length, 1)
+  assert.equal(k.calls.length, hired)
+  assert.match(k.said.at(-1), /Pull request/)
+  assert.equal(await k.again().build(), 0)
+  assert.match(k.said.at(-1), /already built/)
+  assert.equal(k.repo.prs.length, 1)
 })
 
 test('a new request will not trample an unfinished build, but shelves a finished one', async () => {

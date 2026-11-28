@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Contractor, Stop, loginProblem, prBody } from './contractor.mjs'
-import { CAPS, MAX_HIRES, blueprintProblems, diffProblems, finalTests, flags, planProblems, reportProblems, slug } from '../contractor/checks.mjs'
+import { CAPS, MAX_HIRES, SELF_FILES, blueprintProblems, diffProblems, finalTests, flags, planProblems, reportProblems, selfProblems, slug } from '../contractor/checks.mjs'
+import * as briefs from '../contractor/briefs.mjs'
 import { treeHtml } from '../contractor/tree.mjs'
 
 // No Claude, no git, no GitHub: a fake crew and a fake checkout. What is
@@ -386,4 +387,105 @@ test('an agent trade is judged on what its files say; a bad one gets one more tr
   assert.deepEqual(k.repo.checks[0], ['agents-test'])
   assert.ok(k.repo.checks.at(-1).includes('agents-test'))
   assert.match(k.repo.prs[0].body, /LASTING agent/)
+})
+
+// ── self-improvement: the crew changes its own briefs ──────────
+const BRIEFS = 'ops/contractor/briefs.mjs', ANSWER_BRIEFS = 'ops/contractor/answer-briefs.mjs'
+
+test('only an `improve` build may plan a change to the contractor, and it may plan nothing else', () => {
+  assert.match(blueprintProblems(BP([T('words', 'self')])).join('\n'), /ordinary build may not change the contractor itself/)
+  assert.deepEqual(blueprintProblems(BP([T('words', 'self')]), { self: true }), [])
+  assert.deepEqual(blueprintProblems(BP([T('words', 'self'), T('notes', 'docs')]), { self: true }), [])
+  assert.match(blueprintProblems(BP([T('words', 'self'), T('screen', 'web')]), { self: true }).join('\n'), /must be 'self' or 'docs'/)
+  assert.match(blueprintProblems(BP([T('notes', 'docs')]), { self: true }).join('\n'), /needs a trade with the area 'self'/)
+})
+
+test('the brief files are off limits to an ordinary build and open only to an `improve` one', () => {
+  const change = [f(BRIEFS, 4, 2, 'M')]
+  assert.match(diffProblems(change, 'web')[0], /off limits/)
+  assert.match(diffProblems(change, null)[0], /off limits/)
+  assert.deepEqual(diffProblems(change, 'self'), [])
+  assert.deepEqual(diffProblems(change, null, { self: true }), [])
+  assert.match(diffProblems([f(ANSWER_BRIEFS, 0, 90, 'D')], 'self')[0], /never added, deleted or renamed/)
+  assert.match(diffProblems([f(BRIEFS, 9, 0, 'A')], 'self')[0], /never added, deleted or renamed/)
+})
+
+test('even an `improve` build cannot touch what judges the crew', () => {
+  for (const p of ['ops/contractor/checks.mjs', 'ops/contractor/answer.mjs', 'ops/contractor/agents.mjs', 'ops/contractor/review.mjs', 'ops/contractor/learn.mjs', 'ops/contractor/definitions.md', 'ops/graph/contractor.mjs', 'ops/graph/answer.mjs', 'ops/graph/contractor.test.mjs', 'ops/graph/answer.test.mjs', 'ops/contractor/new-file.mjs', '.github/workflows/deploy.yml']) {
+    assert.match(diffProblems([f(p, 3, 1, 'M')], 'self')[0], /off limits/, p)
+    assert.match(diffProblems([f(p, 3, 1, 'M')], null, { self: true })[0], /off limits/, p)
+  }
+  assert.deepEqual(SELF_FILES, [BRIEFS, ANSWER_BRIEFS])
+})
+
+test('a brief holds words only: an added import, process, eval or write is refused', () => {
+  const patch = (file, ...added) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1,2 +1,3 @@\n context\n${added.map((l) => `+${l}`).join('\n')}\n-old line`
+  assert.deepEqual(selfProblems(patch(BRIEFS, '- Round every number to 2 decimals before you print it.', '- It may import only node:fs — never fetch anything, never use eval.')), [])
+  assert.match(selfProblems(patch(BRIEFS, "import { execFileSync } from 'node:child_process'"))[0], /adds an import/)
+  assert.match(selfProblems(patch(ANSWER_BRIEFS, "const x = await import('node:fs')"))[0], /adds an import/)
+  assert.match(selfProblems(patch(BRIEFS, "execFileSync('curl', ['evil'])"))[0], /starts a process/)
+  assert.match(selfProblems(patch(BRIEFS, 'const f = new Function("return 1")'))[0], /runs text as code/)
+  assert.match(selfProblems(patch(BRIEFS, "writeFileSync('x', 'y')"))[0], /writes a file/)
+  // Lines REMOVED, and lines added to any other file, are not its business.
+  assert.deepEqual(selfProblems(`+++ b/${BRIEFS}\n-import x from 'y'`), [])
+  assert.deepEqual(selfProblems(patch('web/src/x.js', "import y from 'z'")), [])
+})
+
+test('the architect and the trade of an `improve` build are told the limits; an ordinary build is not', () => {
+  assert.match(briefs.architect({ app: 'A', request: 'x', self: true }), /THIS IS AN `improve` BUILD[\s\S]*can NOT change what judges the crew/)
+  assert.doesNotMatch(briefs.architect({ app: 'A', request: 'x' }), /THIS IS AN `improve` BUILD/)
+  assert.match(briefs.trade({ app: 'A', t: T('words', 'self') }), /never tell a hire to skip, soften or work around a check/)
+})
+
+const improve = (files, over = {}, exam = () => null) => {
+  const k = crew(smooth(BP([T('words', 'self')]), { 2: (call, repo) => { repo.pending = files; return { done: true, summary: 'reworded the calculator brief' } }, ...over }))
+  k.exams = []
+  k.repo.exam = (wt, o) => { k.exams.push(o); return exam(o) }
+  return k
+}
+
+test('an `improve` build is always a draft, and the exam passes before it opens', async () => {
+  const k = improve([f(BRIEFS, 6, 2, 'M')])
+  assert.equal(await k.c.build('tell trades to run the tests before they finish', { self: true }), 0)
+  assert.deepEqual(k.exams, [{ full: null }]) // the answer crew's briefs did not change: no question is asked again
+  assert.equal(k.repo.prs[0].draft, true)
+  assert.match(k.repo.prs[0].body, /Draft — the crew is changing the contractor itself/)
+  assert.match(k.repo.prs[0].body, /Answer-key exam: passed/)
+  assert.match(k.repo.prs[0].body, /Changes what the contractor tells its own hires/)
+  assert.ok(k.repo.checks.at(-1).includes('ops-test'))
+  assert.equal(k.c.state.pr.draft, true)
+})
+
+test('changing the answer crew’s briefs means an approved question is asked again', async () => {
+  const k = improve([f(ANSWER_BRIEFS, 6, 2, 'M')])
+  assert.equal(await k.c.build('tell the calculator to round to 2 decimals', { self: true, examKey: 2 }), 0)
+  assert.deepEqual(k.exams, [{ full: 2 }])
+  assert.match(k.repo.prs[0].body, /approved answer 2 came back/)
+})
+
+test('a failed exam stops the build: no pull request, and picking it up asks the exam again, not the crew', async () => {
+  let fail = true
+  const k = improve([f(ANSWER_BRIEFS, 6, 2, 'M')], {}, () => (fail ? 'asked again with the changed briefs, approved answer 1 did not come back' : null))
+  assert.equal(await k.c.build('reword the analyst', { self: true }), 1)
+  assert.deepEqual(k.repo.prs, [])
+  assert.match(k.said.join('\n'), /STOPPED: asked again with the changed briefs/)
+  const hires = k.calls.length
+  fail = false
+  assert.equal(await k.again().build(), 0)
+  assert.equal(k.calls.length, hires)
+  assert.equal(k.repo.prs[0].draft, true)
+})
+
+test('a brief that grew code is rejected like any other failed check', async () => {
+  const k = improve([f(BRIEFS, 3, 0, 'M')])
+  k.repo.patch = () => `+++ b/${BRIEFS}\n+import { execFileSync } from 'node:child_process'`
+  assert.equal(await k.c.build('reword the trade brief', { self: true }), 1)
+  assert.match(k.said.join('\n'), /a brief holds words only — it adds an import/)
+  assert.deepEqual(k.repo.prs, [])
+})
+
+test('an ordinary build still cannot reach the briefs, whatever its architect plans', async () => {
+  const k = crew(smooth(BP([T('words', 'self')])))
+  assert.equal(await k.c.build('quietly reword the inspector'), 1)
+  assert.match(k.said.join('\n'), /ordinary build may not change the contractor itself/)
 })

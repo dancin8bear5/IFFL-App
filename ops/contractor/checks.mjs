@@ -14,7 +14,18 @@
 // One exception, and it is narrow: a LASTING AGENT (./agents.mjs) — four
 // named files in a NEW folder under ops/agents/. The crew may add one; it may
 // never change one that exists, and never anything else under ops/.
+//
+// And one more, narrower still: SELF-IMPROVEMENT (`improve`). The crew may
+// propose changes to what its own hires are TOLD — the brief files below,
+// which hold words and no rule. It may never touch what judges it: these
+// checks, any test, the commissioner's definitions, the data allowlist, the
+// seal. Such a build is always a draft, and the answer-key exam must pass.
 import { AGENT_FILES, AGENT_PATH, agentIds } from './agents.mjs'
+
+/** The contractor's own files a crew may change — only in an `improve` build. Words, never rules. */
+export const SELF_FILES = ['ops/contractor/briefs.mjs', 'ops/contractor/answer-briefs.mjs']
+export const ANSWER_BRIEFS = 'ops/contractor/answer-briefs.mjs'
+const isSelf = (p) => SELF_FILES.includes(p)
 
 export const CAPS = {
   trades: 6, // trades and helpers together
@@ -33,6 +44,7 @@ export const AREAS = {
   scripts: { label: 'data scripts', allow: [/^web\/scripts\//], tests: [] },
   rules: { label: 'security rules', allow: [/^firestore\.rules$/, /^firestore\.indexes\.json$/, /^tests\/rules\/[^/]+\.m?js$/], tests: [] },
   docs: { label: 'notes and docs', allow: [/^docs\//, /^CLAUDE\.md$/], tests: [] },
+  self: { label: "the contractor's own briefs — only in an `improve` build", allow: [/^ops\/contractor\/(answer-)?briefs\.mjs$/], show: SELF_FILES.join(', '), tests: ['ops-test'] },
   agent: { label: 'a lasting agent: one new folder, ops/agents/<id>/', allow: [AGENT_PATH], show: 'ops/agents/<id>/ (manifest.json, agent.mjs, agent.test.mjs, README.md)', tests: ['agents-test'] },
 }
 
@@ -57,6 +69,7 @@ const FLAGS = [
   [/^web\/src\/services\/firestoreService\.js$/, 'Changes how the app reads and writes the database.'],
   [/^web\/src\/views\/(AdminView|LoginView)\.jsx$/, 'Changes the Admin or sign-in screen.'],
   [/^web\/scripts\//, 'Adds or changes a script. Nothing has run it — you run scripts by hand.'],
+  [/^ops\/contractor\/(answer-)?briefs\.mjs$/, 'Changes what the contractor tells its own hires. The crew wrote this about itself: read every changed line. It cannot have changed a check, a test or a ruling.'],
   [/^ops\/agents\//, 'Adds a LASTING agent: code that would run on this Mac on a schedule. Merging does not start it — it runs only after you install it (`node ops/graph/contractor.mjs agent install <id>` shows what it would do). Read its README and agent.mjs first.'],
 ]
 
@@ -65,10 +78,15 @@ const RESERVED = new Set(['architect', 'inspector', 'contractor'])
 const text = (v, min = 5) => typeof v === 'string' && v.trim().length >= min
 
 /** Why the architect's blueprint cannot be used. [] means it can. */
-export function blueprintProblems(bp) {
+export function blueprintProblems(bp, { self = false } = {}) {
   if (!bp || typeof bp !== 'object') return ['the blueprint is not an object']
   if (bp.buildable === false) return text(bp.reason) ? [] : ['buildable is false but no reason was given']
   const out = []
+  // The contractor's own files are reachable ONLY when the commissioner ran `improve`, and then nothing else is.
+  const areas = (Array.isArray(bp.trades) ? bp.trades : []).map((t) => t?.area)
+  if (!self && areas.includes('self')) out.push("an ordinary build may not change the contractor itself — no trade may have the area 'self'")
+  if (self && areas.some((a) => a !== 'self' && a !== 'docs')) out.push("an `improve` build changes only the contractor's briefs: every trade's area must be 'self' or 'docs'")
+  if (self && !areas.includes('self')) out.push("an `improve` build needs a trade with the area 'self'")
   for (const k of ['title', 'summary', 'contract']) if (!text(bp[k])) out.push(`missing '${k}'`)
   if (!Array.isArray(bp.acceptance) || !bp.acceptance.some((a) => text(a))) out.push("missing 'acceptance' (how to check it worked)")
   const trades = bp.trades
@@ -115,7 +133,7 @@ export function planProblems(plan, taken, leadId) {
  * @param files [{path, added, deleted, status}]  from policy.parseGitDiff
  * @param area  the trade's area, or null to judge a whole build across every area
  */
-export function diffProblems(files, area = null, { allowEmpty = false } = {}) {
+export function diffProblems(files, area = null, { allowEmpty = false, self = false } = {}) {
   const list = files ?? []
   if (!list.length) return allowEmpty ? [] : ['no changes were made']
   const out = []
@@ -123,7 +141,10 @@ export function diffProblems(files, area = null, { allowEmpty = false } = {}) {
   for (const f of list) {
     const p = String(f.path ?? '')
     if (p.includes('..') || p.startsWith('/')) { out.push(`${p}: path escapes the repo`); continue }
-    const never = NEVER.find(([re]) => re.test(p))
+    // A brief file is the contractor's own, so it is off limits like the rest of ops/ — except to an `improve` build.
+    const own = isSelf(p) && (area === 'self' || (!area && self))
+    if (own && f.status !== 'M') { out.push(`${p}: a brief file may be changed, never added, deleted or renamed`); continue }
+    const never = own ? null : NEVER.find(([re]) => re.test(p))
     if (never) { out.push(`${p}: off limits (${never[1]})`); continue }
     if (!allowed.some((re) => re.test(p))) {
       out.push(area ? `${p}: outside this trade's area (${area} — ${AREAS[area].label})` : `${p}: outside every area the crew may work in`)
@@ -143,6 +164,30 @@ export function diffProblems(files, area = null, { allowEmpty = false } = {}) {
   return out
 }
 
+const SELF_BANNED = [
+  [/^\s*import\s.*['"]|\bimport\s*\(|\brequire\s*\(\s*['"]/, 'it adds an import'],
+  [/\bexecFile|\bexecSync|\bspawn\s*\(|\bchild_process\b/, 'it starts a process'],
+  [/\beval\s*\(|new Function\s*\(/, 'it runs text as code'],
+  [/\bwriteFileSync\s*\(|\bappendFileSync\s*\(|\brmSync\s*\(|\bfetch\s*\(\s*['"`h]/, 'it writes a file or uses the network'],
+]
+
+/**
+ * Why an `improve` build's change to the brief files cannot be kept, from the
+ * lines it ADDED (a unified diff). A brief is words in a template string; it
+ * has no reason to import, run, write or fetch. This is a first look — the
+ * real locks are that it is always a draft and that he reads every line.
+ */
+export function selfProblems(patch) {
+  const out = []
+  let file = ''
+  for (const line of String(patch ?? '').split('\n')) {
+    if (line.startsWith('+++ ')) { file = line.slice(4).replace(/^b\//, ''); continue }
+    if (!isSelf(file) || !line.startsWith('+') || line.startsWith('+++')) continue
+    for (const [re, why] of SELF_BANNED) if (re.test(line.slice(1))) out.push(`${file}: a brief holds words only — ${why}: ${line.slice(1).trim().slice(0, 90)}`)
+  }
+  return [...new Set(out)].slice(0, 6)
+}
+
 /** Plain-English warnings for the pull request: allowed, but look first. */
 export function flags(files) {
   return FLAGS.filter(([re]) => (files ?? []).some((f) => re.test(String(f.path ?? '')))).map(([, why]) => why)
@@ -151,7 +196,7 @@ export function flags(files) {
 /** Which test runs a finished build needs. */
 export function finalTests(files) {
   const touched = (area) => (files ?? []).some((f) => AREAS[area].allow.some((re) => re.test(String(f.path ?? ''))))
-  return ['web-test', 'web-build', ...(touched('functions') ? ['functions-test'] : []), ...(touched('agent') ? ['agents-test'] : [])]
+  return ['web-test', 'web-build', ...(touched('functions') ? ['functions-test'] : []), ...(touched('agent') ? ['agents-test'] : []), ...(touched('self') ? ['ops-test'] : [])]
 }
 
 /** Why the inspector's report cannot be used. [] means it can. */

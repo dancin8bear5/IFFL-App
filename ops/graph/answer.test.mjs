@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Answers, answerForBuild, realDesk, sealProfile } from './answer.mjs'
 const HERE = dirname(fileURLToPath(import.meta.url))
-import { askProblems, calcProblems, chartsHtml, checkerProblems, encodeFields, factChanges, knownNumbers, methodProblems, LIVE, reportHtml, resultProblems, shareProblems, sharePost, trimLive, trimPlayer, wordProblems } from '../contractor/answer.mjs'
+import { askProblems, calcProblems, chartsHtml, checkerProblems, encodeFields, factChanges, knownNumbers, methodProblems, missingNumbers, LIVE, reportHtml, resultDiff, resultProblems, shareProblems, sharePost, trimLive, trimPlayer, wordProblems } from '../contractor/answer.mjs'
 
 // No Claude, no database, no sandbox: a fake crew and a fake desk. What is
 // under test is the rule the mode exists for — code computes every number.
@@ -25,6 +25,8 @@ function fakeDesk(over = {}) {
     write(folder, name, text) { d.disk[`${folder}/${name}`] = text },
     shelve(folder, name) { d.disk[`${folder}/crew/strays/${name}`] = d.disk[`${folder}/${name}`]; delete d.disk[`${folder}/${name}`] },
     run() { d.runs += 1; return typeof d.printed === 'function' ? d.printed(d.runs) : d.printed },
+    reopened: [],
+    reopen(from, folder) { d.reopened.push({ from, folder }) },
     show(p) { d.shown.push(p) },
     list(dir) { return [...new Set(Object.keys(d.disk).filter((k) => k.startsWith(`${dir}/`) && k.endsWith('/state.json')).map((k) => k.slice(dir.length + 1).split('/')[0]))].sort((x, y) => x.slice(-13).localeCompare(y.slice(-13))) },
     posted: {},
@@ -476,4 +478,94 @@ test('the inbox refuses a bad request without hiring, closes a run the Mac died 
   many.a.now = () => new Date(Date.UTC(2026, 10, 28, 16, t++))
   assert.deepEqual(await many.a.inbox(), { waiting: 3, answered: 3 })
   assert.deepEqual(many.desk.inbox.map((x) => x.status), ['done', 'done', 'done', 'asked', 'asked'])
+})
+
+// ── the answer key ─────────────────────────────────────────────
+
+test('resultDiff: the same output is no difference; a moved fact, a lost table and a changed row are each named', () => {
+  assert.deepEqual(resultDiff(RESULT, JSON.parse(JSON.stringify(RESULT))), [])
+  const moved = JSON.parse(JSON.stringify(RESULT))
+  moved.facts[0].value = 40
+  moved.tables[0].rows[1] = [2, 39]
+  const d = resultDiff(RESULT, moved)
+  assert.match(d[0], /was 41.27, now 40/)
+  assert.match(d[1], /row 2 was/)
+  assert.match(resultDiff(RESULT, { facts: RESULT.facts, tables: [] })[0], /"By week" is gone/)
+  assert.match(resultDiff(RESULT, { facts: [RESULT.facts[1]], tables: RESULT.tables })[0], /is gone \(was 41.27\)/)
+})
+
+test('missingNumbers ignores wording: a number counts wherever the new result holds it', () => {
+  const reworded = { facts: [{ label: 'Zurek allows to WRs', value: 41.27 }], tables: [{ title: 'x', columns: ['a', 'b'], rows: [['League', 36.5]] }] }
+  assert.deepEqual(missingNumbers(RESULT, reworded), [])
+  assert.deepEqual(missingNumbers(RESULT, { facts: [{ label: 'a', value: 41.3 }], tables: [] }).map((m) => m.value), [41.27, 36.5])
+})
+
+test('the key: only a finished, undoubted answer goes on it, once; removing leaves the answer alone', async () => {
+  const c = crew()
+  assert.equal(c.a.key('add', 'last'), 1)
+  await c.a.ask('WR points against M. Zurek')
+  const id = c.a.state.id
+  assert.equal(c.a.key('add', 'last'), 0)
+  assert.equal(c.a.key('add', id), 0)
+  assert.deepEqual(c.a.keys().map((k) => k.id), [id])
+  assert.equal(c.a.key('list'), 0)
+  assert.match(c.said.at(-1), /1\. WR points against M\. Zurek/)
+  assert.equal(c.a.key('remove', '1'), 0)
+  assert.deepEqual(c.a.keys(), [])
+  assert.ok(c.desk.read(`/answers/${id}`, 'result.json'))
+
+  const doubted = crew({ checker: () => ({ pass: false, problems: ['it counts bench points'], caveats: [] }) })
+  await doubted.a.ask('WR points against M. Zurek')
+  assert.equal(doubted.a.key('add', 'last'), 1)
+  assert.match(doubted.said.at(-1), /checker still doubts/)
+})
+
+test('the exam re-runs each approved calculation in its own folder, hires no one, and names what moved', async () => {
+  const c = crew()
+  await c.a.ask('WR points against M. Zurek')
+  c.a.key('add', 'last')
+  const hired = c.calls.length, files = Object.keys(c.desk.disk).length
+  let r = await c.a.exam()
+  assert.equal(r.passed.length, 1)
+  assert.equal(r.failed.length, 0)
+  const moved = JSON.parse(JSON.stringify(RESULT))
+  moved.facts[1].value = 30
+  c.desk.printed = JSON.stringify(moved)
+  r = await c.a.exam()
+  assert.equal(r.failed.length, 1)
+  assert.match(r.failed[0].why[0], /League average" was 36.5, now 30/)
+  c.desk.printed = () => { throw new Error('ReferenceError: x is not defined') }
+  r = await c.a.exam()
+  assert.match(r.failed[0].why[0], /no longer runs/)
+  assert.equal(c.calls.length, hired)
+  assert.equal(Object.keys(c.desk.disk).length, files)
+})
+
+test('an empty key is said plainly, not passed', async () => {
+  const c = crew()
+  const r = await c.a.exam()
+  assert.deepEqual(r, { passed: [], failed: [] })
+  assert.match(c.said.at(-1), /answer key is empty/)
+  assert.equal(await c.a.examFull('1'), 2)
+})
+
+test('the full exam asks again on the approved answer\'s data and fails when an approved number does not come back', async () => {
+  const c = crew()
+  await c.a.ask('WR points against M. Zurek')
+  const id = c.a.state.id
+  c.a.key('add', 'last')
+  c.a.now = () => new Date('2026-11-28T09:00:00Z')
+  assert.equal(await c.a.examFull('1'), 0)
+  assert.deepEqual(c.desk.reopened.map((x) => x.from), [`/answers/${id}`])
+  assert.notEqual(c.a.state.id, id)
+  assert.deepEqual(c.a.state.exam, { of: id, missing: [] })
+  assert.match(reportHtml(c.a.state), /every approved number came back/)
+
+  c.a.now = () => new Date('2026-11-28T10:00:00Z')
+  const moved = JSON.parse(JSON.stringify(RESULT))
+  moved.facts[0].value = 39.9
+  c.desk.printed = JSON.stringify(moved)
+  assert.equal(await c.a.examFull(id), 1)
+  assert.deepEqual(c.a.state.exam.missing, [{ label: 'WR points per game against M. Zurek', value: 41.27 }])
+  assert.match(reportHtml(c.a.state), /1 approved number\(s\) did NOT come back/)
 })

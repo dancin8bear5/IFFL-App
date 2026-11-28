@@ -84,6 +84,26 @@ starts an ordinary build whose crew finds the checked calculation and its
 method on the desk (`.contractor/calc.mjs`, `.contractor/method.md`). It
 ends in a pull request like any other build.
 
+### The answer key — did a change break an answer? (Nov 28, 2026)
+
+An answer you approve goes on the key. Its folder already holds the
+calculation, the data it ran on and the numbers it printed, so the folder is
+the exam question. The key is `out/contractor/answers/key.json` — on this
+Mac, never in git.
+
+| command | what it does | cost |
+|---|---|---|
+| `key add <id\|last>` | approve an answer (refused while the checker doubts it) | none |
+| `key list` · `key remove <n>` | see or shorten the key; the answer is untouched | none |
+| `exam` | re-runs every approved calculation, sealed, on the data it was approved on; any number that differs is named | none — no hires |
+| `exam --full <n>` | asks ONE approved question again: a real crew, today's definitions and briefs, the approved answer's data. Fails when a headline number does not come back | a full answer |
+
+`exam` proves the contractor still RUNS a checked calculation the same way —
+run it after any change to `ops/`. `exam --full` proves a new crew still
+REACHES the same numbers — run it after a ruling or a brief changes. A
+number that moved because you ruled it should is not a bug: approve the new
+answer and remove the old one.
+
 An answer does not resume: four hires, so a stopped one is asked again.
 
 ## After an answer (Nov 28, 2026)

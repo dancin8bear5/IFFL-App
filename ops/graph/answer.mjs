@@ -98,6 +98,13 @@ export function realDesk(root = ROOT) {
         return { missing: String(e.message ?? e).slice(0, 160) }
       }
     },
+    /** The exam's desk: the SAME data an approved answer ran on, with TODAY'S definitions. Nothing is fetched. */
+    reopen(from, folder) {
+      mkdirSync(join(folder, 'data'), { recursive: true })
+      for (const f of readdirSync(join(from, 'data'))) copyFileSync(join(from, 'data', f), join(folder, 'data', f))
+      for (const { file } of A.LIVE) if (existsSync(join(from, file))) copyFileSync(join(from, file), join(folder, file))
+      copyFileSync(join(root, 'ops/contractor/definitions.md'), join(folder, 'definitions.md'))
+    },
     files(folder) { return readdirSync(folder).filter((f) => f !== 'data') },
     read(folder, name) { return existsSync(join(folder, name)) ? readFileSync(join(folder, name), 'utf8') : '' },
     write(folder, name, text) { mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, name), text) },
@@ -244,8 +251,11 @@ export class Answers {
     return st
   }
 
-  /** @param after  the id of a finished answer this question follows up on, or `last` */
-  async ask(question, { after = null } = {}) {
+  /**
+   * @param after   the id of a finished answer this question follows up on, or `last`
+   * @param frozen  an approved answer's saved state: answer on ITS data, not today's (the exam)
+   */
+  async ask(question, { after = null, frozen = null } = {}) {
     if (!question) { this.say('[contractor] ask what? — ask "your question"'); return 2 }
     let parent = null
     if (after) {
@@ -257,9 +267,14 @@ export class Answers {
     const report = join(s.folder, 'report.html')
     try {
       await this.desk.preflight()
-      const snap = await this.desk.open(s.folder)
+      let snap
+      if (frozen) {
+        this.desk.reopen(join(this.dir, frozen.id), s.folder)
+        snap = frozen.snapshot ?? { missing: 'the approved answer was made without the live database' }
+      } else snap = await this.desk.open(s.folder)
       s.snapshot = snap.missing ? null : snap
       this.note(`Contractor started. You asked: ${question}`)
+      if (frozen) this.note(`Exam: answering on the data kept with ${frozen.id}, not today's`)
       if (parent) {
         // The earlier, checked calculation goes on the desk: a follow-up changes it rather than starting over.
         this.desk.write(s.folder, 'calc.mjs', this.desk.read(join(this.dir, parent.id), 'calc.mjs'))
@@ -355,6 +370,83 @@ export class Answers {
       try { this.note(`STOPPED: ${e.message}`) } catch { this.say(`[contractor] STOPPED: ${e.message}`) }
       return 1
     }
+  }
+
+  // ── the answer key ───────────────────────────────────────────
+  // out/contractor/answers/key.json — [{ id, question, addedAt }]. An answer
+  // the commissioner approved. Its folder already holds the calculation, the
+  // data it ran on and what it printed, so the folder IS the exam question.
+  keys() { try { const l = JSON.parse(this.desk.read(this.dir, 'key.json')); return Array.isArray(l) ? l : [] } catch { return [] } }
+
+  key(verb, id) {
+    const list = this.keys()
+    if (verb === 'list' || !verb) {
+      this.say(list.length ? list.map((k, i) => `${i + 1}. ${k.question}\n     ${k.id}`).join('\n') : '[contractor] the answer key is empty — key add <answer id>')
+      return 0
+    }
+    if (verb === 'add') {
+      let st
+      try { st = this.load(id || 'last') } catch (e) { this.say(`[contractor] ${e.message}`); return 1 }
+      if (st.openProblems?.length) { this.say('[contractor] not added — the checker still doubts that answer'); return 1 }
+      if (list.some((k) => k.id === st.id)) { this.say('[contractor] that answer is already on the key'); return 0 }
+      this.desk.write(this.dir, 'key.json', JSON.stringify([...list, { id: st.id, question: st.question, addedAt: this.now().toISOString() }], null, 2))
+      this.say(`[contractor] on the answer key: ${st.question}`)
+      return 0
+    }
+    if (verb === 'remove') {
+      const n = Number(id)
+      const keep = list.filter((k, i) => k.id !== id && i + 1 !== n)
+      if (keep.length === list.length) { this.say('[contractor] nothing on the key matches that — key list'); return 1 }
+      this.desk.write(this.dir, 'key.json', JSON.stringify(keep, null, 2))
+      this.say('[contractor] removed from the key (the answer itself is untouched)')
+      return 0
+    }
+    this.say('[contractor] key list | key add <answer id> | key remove <number or id>')
+    return 2
+  }
+
+  /**
+   * Re-run every approved calculation on the data it was approved on, sealed,
+   * and compare with what it printed then. No hire, no network, nothing
+   * written. It proves the contractor still RUNS a checked calculation the
+   * same way; it does not prove a new crew would write the same one — that
+   * is `examFull`.
+   */
+  async exam() {
+    const passed = [], failed = []
+    for (const k of this.keys()) {
+      const folder = join(this.dir, k.id)
+      let why = []
+      try {
+        const was = JSON.parse(this.desk.read(folder, 'result.json'))
+        const now = JSON.parse(await this.desk.run(folder))
+        why = A.resultDiff(was, now)
+      } catch (e) { why = [`it no longer runs: ${String(e.stderr || e.message || e).trim().split('\n').slice(-3).join(' ').slice(0, 200)}`] }
+      if (why.length) failed.push({ ...k, why }); else passed.push(k)
+      this.say(`[contractor] ${why.length ? 'FAILED' : 'passed'}  ${k.question}${why.length ? `\n     ${why.slice(0, 4).join('\n     ')}${why.length > 4 ? `\n     … and ${why.length - 4} more` : ''}` : ''}`)
+    }
+    this.say(passed.length + failed.length ? `[contractor] exam: ${passed.length} passed, ${failed.length} failed` : '[contractor] the answer key is empty — key add <answer id>')
+    return { passed, failed }
+  }
+
+  /**
+   * Ask ONE approved question again — a real crew, today's definitions and
+   * briefs, the approved answer's data. Passes when every headline number of
+   * the approved answer comes back. This is what catches a ruling or a brief
+   * that quietly changed an answer.
+   */
+  async examFull(which) {
+    const list = this.keys()
+    const k = list.find((x, i) => x.id === which || i + 1 === Number(which))
+    if (!k) { this.say('[contractor] which one? — exam --full <number or id> (see: key list)'); return 2 }
+    let key
+    try { key = this.load(k.id) } catch (e) { this.say(`[contractor] ${e.message}`); return 1 }
+    const code = await this.ask(k.question, { frozen: key })
+    const s = this.state
+    if (code !== 0 || !s?.result) { this.say(`[contractor] exam FAILED — the crew did not finish: ${s?.log.at(-1)?.slice(10) ?? 'unknown'}`); return 1 }
+    s.exam = { of: k.id, missing: A.missingNumbers(key.result, s.result) }
+    this.note(s.exam.missing.length ? `Exam FAILED — ${s.exam.missing.length} approved number(s) did not come back: ${s.exam.missing.slice(0, 4).map((m) => `${m.label} (${m.value})`).join('; ')}` : 'Exam passed — every approved number came back')
+    return s.exam.missing.length ? 1 : 0
   }
 
   // ── the weekly list ──────────────────────────────────────────

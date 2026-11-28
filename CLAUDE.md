@@ -285,6 +285,13 @@ cd ~/claude-agents/iffl-web-app && git pull --no-rebase origin claude/insanity-l
       overwrites a post. This is NOT the "data stories" the scouts were
       denied: these numbers were printed by sealed code, and he reads the
       post before it goes out.
+  - **The answer key** (Nov 28, 2026). `key add <id>` approves an answer;
+    `exam` re-runs every approved calculation on the data it was approved
+    on and names any number that moved — no hires, run it after touching
+    `ops/`. `exam --full <n>` asks one approved question again with a real
+    crew on that same data and fails when a headline number does not come
+    back — run it after a ruling or a brief changes. The key is
+    `out/contractor/answers/key.json`, on the Mac only.
   - **Asking from the phone — Admin → Ask** (Nov 28, 2026). The page writes
     `contractorAsks/{id}`; the rules let only the commissioner create or read
     one and let NO browser update one. `contractor.mjs inbox` (the Mac, every

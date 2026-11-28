@@ -10,6 +10,9 @@
 //   node ops/graph/contractor.mjs ask --after <id|last> "…"       a follow-up: changes the checked calculation, does not start over
 //   node ops/graph/contractor.mjs refresh <id|last>               the same calculation on fresh data — no hires
 //   node ops/graph/contractor.mjs repeat add|list|remove|run      answers refreshed after every week's scores
+//   node ops/graph/contractor.mjs key add|list|remove             the answer key: answers you approved
+//   node ops/graph/contractor.mjs exam                            re-run every approved calculation — no hires
+//   node ops/graph/contractor.mjs exam --full <number|id>         ask one approved question again, with a real crew
 //   node ops/graph/contractor.mjs share <id|last> [--yes]         preview / publish an answer on the League Feed
 //   node ops/graph/contractor.mjs inbox                           answer what was asked from the phone (Admin → Ask)
 //   node ops/graph/contractor.mjs build --answer <id>             put that answer on the site, as a pull request
@@ -496,8 +499,8 @@ function notify(text) {
 
 async function main(argv) {
   const [cmd, ...rest] = argv
-  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox'].includes(cmd)) {
-    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
+  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox', 'key', 'exam'].includes(cmd)) {
+    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 19).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
     return 2
   }
   const c = new Contractor({ dir: join(ROOT, 'out/contractor'), app: readFileSync(join(ROOT, 'ops/scouts/prompts/_shared.md'), 'utf8').trim() })
@@ -527,6 +530,18 @@ async function main(argv) {
       console.log(`[contractor] inbox: ${e.message}`)
       return 1
     } finally { rmSync(lock, { force: true }) }
+  }
+  if (cmd === 'key') return new Answers({ dir: answers, hire: hireClaude }).key(rest[0], rest[1])
+  if (cmd === 'exam') {
+    const a = new Answers({ dir: answers, hire: hireClaude })
+    const full = rest.indexOf('--full')
+    if (full >= 0) {
+      const code = await a.examFull(rest[full + 1])
+      if (a.state) notify(code === 0 ? 'Exam passed: every approved number came back' : `Exam FAILED — ${a.state.log.at(-1)?.slice(10, 150)}`)
+      return code
+    }
+    const { failed } = await a.exam()
+    return failed.length ? 1 : 0
   }
   if (['refresh', 'repeat', 'share'].includes(cmd)) {
     const a = new Answers({ dir: answers, hire: hireClaude })

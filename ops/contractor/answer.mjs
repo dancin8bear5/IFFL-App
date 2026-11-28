@@ -345,6 +345,43 @@ export function factChanges(before, after) {
   return (after?.facts ?? []).filter((f) => was.has(f.label) && was.get(f.label) !== f.value).map((f) => ({ label: f.label, was: was.get(f.label), now: f.value, unit: f.unit ?? '' }))
 }
 
+// ── the answer key ─────────────────────────────────────────────
+// An approved answer is an exam question: its calculation, the data it ran
+// on and the numbers it printed are all still in its folder.
+
+/** Every number a result holds — headline facts and table cells. */
+export const resultNumbers = (r) => [...(r?.facts ?? []).map((f) => f.value), ...(r?.tables ?? []).flatMap((t) => (t.rows ?? []).flat())].filter((v) => typeof v === 'number')
+
+/** What differs between a saved result and a re-run of the SAME calculation on the SAME data. Empty = identical. */
+export function resultDiff(was, now) {
+  const out = []
+  const got = new Map((now?.facts ?? []).map((f) => [f.label, f.value]))
+  for (const f of was?.facts ?? []) {
+    if (!got.has(f.label)) out.push(`"${f.label}" is gone (was ${f.value})`)
+    else if (got.get(f.label) !== f.value) out.push(`"${f.label}" was ${f.value}, now ${got.get(f.label)}`)
+  }
+  const tables = new Map((now?.tables ?? []).map((t) => [t.title, t]))
+  for (const t of was?.tables ?? []) {
+    const n = tables.get(t.title)
+    if (!n) { out.push(`table "${t.title}" is gone`); continue }
+    if (n.rows.length !== t.rows.length) { out.push(`table "${t.title}" had ${t.rows.length} rows, now ${n.rows.length}`); continue }
+    const i = t.rows.findIndex((row, k) => JSON.stringify(row) !== JSON.stringify(n.rows[k]))
+    if (i >= 0) out.push(`table "${t.title}" row ${i + 1} was ${JSON.stringify(t.rows[i]).slice(0, 90)}, now ${JSON.stringify(n.rows[i]).slice(0, 90)}`)
+  }
+  return out
+}
+
+/**
+ * The approved answer's headline numbers that a NEW calculation, written by a
+ * new crew, does not produce anywhere. Labels are ignored on purpose: two
+ * crews word things differently, but the same question on the same data
+ * must reach the same numbers.
+ */
+export function missingNumbers(key, now, tol = 0.01) {
+  const have = resultNumbers(now)
+  return (key?.facts ?? []).filter((f) => typeof f.value === 'number' && !have.some((v) => Math.abs(v - f.value) <= tol)).map((f) => ({ label: f.label, value: f.value }))
+}
+
 export function reportHtml(s) {
   const r = s.result, w = s.words, plan = s.plan ?? {}
   const doubts = s.openProblems ?? []
@@ -355,6 +392,7 @@ export function reportHtml(s) {
       ? `<section class="warn"><h2>Stopped</h2><p>${esc(s.log.at(-1) ?? '')}</p></section>`
       : [
         doubts.length ? `<section class="warn"><h2>The checker still doubts this</h2><ul>${doubts.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></section>` : '',
+        s.exam ? `<section class="${s.exam.missing.length ? 'warn' : ''}"><h2>Exam: ${s.exam.missing.length ? `${s.exam.missing.length} approved number(s) did NOT come back` : 'every approved number came back'}</h2><p class="dim">A new crew was asked the approved question <code>${esc(s.exam.of)}</code> again, on the data that answer used.</p>${s.exam.missing.length ? `<ul>${s.exam.missing.map((m) => `<li>${esc(m.label)}: ${fmt(m.value)}</li>`).join('')}</ul>` : ''}</section>` : '',
         s.refreshedFrom ? `<p class="dim">Refreshed ${esc(String(s.refreshedAt ?? '').slice(0, 10))} by re-running the calculation checked for <code>${esc(s.refreshedFrom)}</code> on fresh data. No crew was hired, so there is no new write-up.</p>` : '',
         s.changes?.length ? `<h3>Since last time</h3><table><thead><tr><th>What</th><th>Was</th><th>Now</th></tr></thead><tbody>${s.changes.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${fmt(c.was)}</td><td class="n">${fmt(c.now)}${c.unit ? ` <small>${esc(c.unit)}</small>` : ''}</td></tr>`).join('')}</tbody></table>` : s.refreshedFrom ? '<p class="dim">No headline number moved since the last run.</p>' : '',
         w ? `<h2 class="headline">${esc(w.headline)}</h2>${w.paragraphs.map((p) => `<p>${esc(p)}</p>`).join('')}` : s.refreshedFrom ? '' : '<p class="dim">The write-up was thrown away because it used numbers the calculation did not produce. The numbers below are the answer.</p>',

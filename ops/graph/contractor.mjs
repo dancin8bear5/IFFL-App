@@ -8,6 +8,7 @@
 //   node ops/graph/contractor.mjs status
 //   node ops/graph/contractor.mjs ask "a question about the league"  a private report, no site change (answer.mjs)
 //   node ops/graph/contractor.mjs ask --after <id|last> "…"       a follow-up: changes the checked calculation, does not start over
+//   node ops/graph/contractor.mjs ask --twice "…"                  two calculators work alone; the results are compared
 //   node ops/graph/contractor.mjs refresh <id|last>               the same calculation on fresh data — no hires
 //   node ops/graph/contractor.mjs repeat add|list|remove|run      answers refreshed after every week's scores
 //   node ops/graph/contractor.mjs key add|list|remove             the answer key: answers you approved
@@ -500,7 +501,7 @@ function notify(text) {
 async function main(argv) {
   const [cmd, ...rest] = argv
   if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox', 'key', 'exam'].includes(cmd)) {
-    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 19).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
+    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
     return 2
   }
   const c = new Contractor({ dir: join(ROOT, 'out/contractor'), app: readFileSync(join(ROOT, 'ops/scouts/prompts/_shared.md'), 'utf8').trim() })
@@ -510,7 +511,7 @@ async function main(argv) {
   if (cmd === 'ask') {
     const a = new Answers({ dir: answers, hire: hireClaude })
     const at = rest.indexOf('--after')
-    const code = await a.ask(rest.filter((x, i) => i !== at && (at < 0 || i !== at + 1)).join(' ').trim(), { after: at >= 0 ? rest[at + 1] : null })
+    const code = await a.ask(rest.filter((x, i) => x !== '--twice' && i !== at && (at < 0 || i !== at + 1)).join(' ').trim(), { after: at >= 0 ? rest[at + 1] : null, twice: rest.includes('--twice') })
     if (a.state) notify(a.state.status === 'done' ? `Answer ready: ${a.state.plan?.title}` : a.state.status === 'needs-you' ? 'The analyst needs something defined first' : `Stopped — ${a.state.log.at(-1)?.slice(10, 150)}`)
     return code
   }

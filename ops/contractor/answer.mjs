@@ -164,7 +164,7 @@ const strings = { type: 'array', items: { type: 'string' } }
 export const SCHEMAS = {
   method: {
     type: 'object',
-    properties: { answerable: { type: 'boolean' }, reason: { type: 'string' }, ask: strings, title: { type: 'string' }, method: { type: 'string' }, steps: strings, shows: strings },
+    properties: { answerable: { type: 'boolean' }, reason: { type: 'string' }, ask: strings, title: { type: 'string' }, method: { type: 'string' }, steps: strings, shows: strings, crew: { type: 'object', properties: { second: { type: 'boolean' }, writer: { type: 'boolean' }, why: { type: 'string' } } } },
     required: ['answerable'],
   },
   calc: { type: 'object', properties: { done: { type: 'boolean' }, summary: { type: 'string' }, notes: { type: 'string' } }, required: ['done', 'summary'] },
@@ -179,8 +179,33 @@ export function methodProblems(m) {
   if (!m.title?.trim()) out.push('the answer needs a title')
   if (!m.method?.trim()) out.push('the method is missing')
   if (!Array.isArray(m.steps) || !m.steps.length) out.push('list the steps of the calculation')
+  if (m.crew != null) {
+    if (typeof m.crew !== 'object' || Array.isArray(m.crew)) out.push('`crew` must be {second, writer, why}')
+    else if ((m.crew.second === true || m.crew.writer === false) && !String(m.crew.why ?? '').trim()) out.push('`crew.why` — say in one sentence why this question needs that crew')
+  }
   return out
 }
+
+/**
+ * Who is hired for THIS question. The analyst proposes; the commissioner's
+ * `--twice` overrides. A calculator and a checker are always hired — those
+ * two are not the analyst's to drop.
+ */
+export function crewFor(plan, { twice = false } = {}) {
+  const c = plan?.crew && typeof plan.crew === 'object' ? plan.crew : {}
+  return { second: twice || c.second === true, writer: c.writer !== false, why: twice && c.second !== true ? 'you asked for it to be worked out twice' : String(c.why ?? '') }
+}
+
+export const SECOND_NOTE = `## You are the SECOND calculator
+Another calculator is answering the same question from the same method, in another folder you cannot see. Neither of you sees the other's work. The contractor compares what the two of you print: a headline number only one of you reaches is put in front of a stronger model.
+- Work from the method and the data alone. Do not look outside this folder.
+- Print as \`facts\` every headline number the method names, rounded to 2 decimals at most.`
+
+/** What the checker is told when the two calculations disagree. */
+export const secondDisagrees = (sec) => `## Two calculators, working alone, did NOT reach the same numbers
+The second calculation is in this folder as \`second-calc.mjs\`; what it printed is \`second-result.json\`. \`calc.mjs\` / \`result.json\` are the first.
+${sec.missing.length ? `Headline numbers of the FIRST that the second does not print anywhere:\n${sec.missing.map((m) => `- ${m.label}: ${m.value}`).join('\n')}\n` : ''}${sec.extra.length ? `Headline numbers of the SECOND that the first does not print anywhere:\n${sec.extra.map((m) => `- ${m.label}: ${m.value}`).join('\n')}\n` : ''}
+For each one decide which calculation is right, from the method and the data — not by majority. A number only one of them prints because the other left it out is not an error. A number they compute DIFFERENTLY is: if \`calc.mjs\` is the wrong one, fail it and say exactly what to change.`
 
 // ── briefs ─────────────────────────────────────────────────────
 const DESK = (snapshot) => `## What is on your desk (this folder — nothing else exists for you)
@@ -218,6 +243,9 @@ ${after ? `${AFTER(after)}Write the FULL method for the new question, not a list
 2. If a term in the question changes the answer and \`definitions.md\` does not settle it, STOP: answer \`answerable: false\` and put the exact question(s) for the commissioner in \`ask\`. Do not pick a meaning for him.
 3. If the data on the desk cannot answer it, answer \`answerable: false\` with the \`reason\`.
 4. Otherwise answer \`answerable: true\` with: a short \`title\`; the \`method\` in plain English a non-programmer can follow; the \`steps\` a programmer will implement, naming the files, record types, columns and filters exactly; and \`shows\` — the facts and tables the report should contain.
+5. Choose the crew in \`crew\`. A calculator and a checker are always hired. You decide two things, and say why in \`crew.why\`:
+   - \`second: true\` — hire a second calculator who works alone; the two results are compared. Ask for it when a wrong number would be hard to spot: several joins, money and points mixed, a ranking, or a result someone will act on. Leave it false for a lookup or a single total. It costs about as much again as the calculation.
+   - \`writer: false\` — no write-up, numbers and tables only. Only for a plain lookup.
 
 Owners are named as the commissioner names them (M. Zurek, Dugan, Foley…). The method must say how an owner is matched to the ESPN team name in the season asked about.${note ? `\n\n${note}` : ''}`
 
@@ -392,6 +420,7 @@ export function reportHtml(s) {
       ? `<section class="warn"><h2>Stopped</h2><p>${esc(s.log.at(-1) ?? '')}</p></section>`
       : [
         doubts.length ? `<section class="warn"><h2>The checker still doubts this</h2><ul>${doubts.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></section>` : '',
+        s.second ? (s.second.failed ? `<p class="dim">A second calculator was hired to work this out alone and did not finish, so this answer rests on one calculation.</p>` : s.second.missing.length || s.second.extra.length ? `<section class="warn"><h2>Worked out twice — the two did not fully agree</h2><p class="dim">The checker was shown both. Numbers only one calculation reached:</p><ul>${[...s.second.missing.map((m) => `<li>first only — ${esc(m.label)}: ${fmt(m.value)}</li>`), ...s.second.extra.map((m) => `<li>second only — ${esc(m.label)}: ${fmt(m.value)}</li>`)].join('')}</ul></section>` : `<p class="dim">Worked out twice: a second calculator, working alone, reached the same ${s.second.agreed} headline number(s).</p>`) : '',
         s.exam ? `<section class="${s.exam.missing.length ? 'warn' : ''}"><h2>Exam: ${s.exam.missing.length ? `${s.exam.missing.length} approved number(s) did NOT come back` : 'every approved number came back'}</h2><p class="dim">A new crew was asked the approved question <code>${esc(s.exam.of)}</code> again, on the data that answer used.</p>${s.exam.missing.length ? `<ul>${s.exam.missing.map((m) => `<li>${esc(m.label)}: ${fmt(m.value)}</li>`).join('')}</ul>` : ''}</section>` : '',
         s.refreshedFrom ? `<p class="dim">Refreshed ${esc(String(s.refreshedAt ?? '').slice(0, 10))} by re-running the calculation checked for <code>${esc(s.refreshedFrom)}</code> on fresh data. No crew was hired, so there is no new write-up.</p>` : '',
         s.changes?.length ? `<h3>Since last time</h3><table><thead><tr><th>What</th><th>Was</th><th>Now</th></tr></thead><tbody>${s.changes.map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${fmt(c.was)}</td><td class="n">${fmt(c.now)}${c.unit ? ` <small>${esc(c.unit)}</small>` : ''}</td></tr>`).join('')}</tbody></table>` : s.refreshedFrom ? '<p class="dim">No headline number moved since the last run.</p>' : '',

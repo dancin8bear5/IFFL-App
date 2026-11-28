@@ -17,7 +17,16 @@ export function recordInspected(root, entry) {
 export function realGitHub(root) {
   const gh = (...a) => execFileSync('gh', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   return {
-    open: () => JSON.parse(gh('pr', 'list', '--state', 'open', '--limit', '50', '--json', 'number,title,url,labels,isDraft,headRefOid,headRefName,baseRefName,mergeable,createdAt,files,statusCheckRollup')),
+    /** Asking is what makes GitHub work out `mergeable`; right after main moves the first answer is UNKNOWN, so ask again. */
+    open() {
+      let prs = []
+      for (let n = 0; n < 4; n++) {
+        prs = JSON.parse(gh('pr', 'list', '--state', 'open', '--limit', '50', '--json', 'number,title,url,labels,isDraft,headRefOid,headRefName,baseRefName,mergeable,createdAt,files,statusCheckRollup'))
+        if (!prs.some((p) => p.mergeable === 'UNKNOWN')) break
+        execFileSync('/bin/sleep', ['4'])
+      }
+      return prs
+    },
     // --match-head-commit: if the branch moved after it was judged, GitHub refuses.
     merge: (pr) => gh('pr', 'merge', String(pr.number), '--squash', '--match-head-commit', pr.headRefOid),
   }

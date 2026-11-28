@@ -21,6 +21,7 @@
 //   node ops/graph/contractor.mjs inbox                           answer what was asked from the phone (Admin → Ask)
 //   node ops/graph/contractor.mjs build --answer <id>             put that answer on the site, as a pull request
 //   node ops/graph/contractor.mjs reset                           shelve the current build (nothing is deleted)
+//   node ops/graph/contractor.mjs agent list|run|install|remove   lasting agents the crew built (agents.mjs)
 //
 // It writes no app code. It HIRES — each hire is a headless Claude Code
 // session with a written brief — and it trusts none of them:
@@ -69,6 +70,8 @@ import * as briefs from '../contractor/briefs.mjs'
 import { prHistoryText } from '../contractor/learn.mjs'
 import { review, recordInspected } from './review.mjs'
 import { treeHtml } from '../contractor/tree.mjs'
+import { agentIds, folderProblems } from '../contractor/agents.mjs'
+import { installAgent, listAgents, removeAgent, runAgent } from './agents.mjs'
 import { Answers, answerForBuild, realDesk } from './answer.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -119,6 +122,8 @@ export function gitRepo(root = ROOT) {
     'web-test': (wt) => run('npm', ['--prefix', 'web', 'test'], wt, { timeout: 10 * MIN }),
     'web-build': (wt) => run('npm', ['--prefix', 'web', 'run', 'build'], wt, { timeout: 10 * MIN }),
     'functions-test': (wt) => run('node', ['--test', ...readdirSync(join(wt, 'functions')).filter((f) => f.endsWith('.test.js'))], join(wt, 'functions'), { timeout: 10 * MIN }),
+    // Each lasting agent's own tests, plus the test that holds every agent folder to the rules.
+    'agents-test': (wt) => run('node', ['--test', 'ops/graph/agents.test.mjs', ...readdirSync(join(wt, 'ops/agents')).map((d) => `ops/agents/${d}/agent.test.mjs`).filter((p) => existsSync(join(wt, p)))], wt, { timeout: 5 * MIN }),
   }
   return {
     preflight() {
@@ -138,7 +143,8 @@ export function gitRepo(root = ROOT) {
       const path = join(work, id)
       const branch = `contractor/${id}`
       mkdirSync(work, { recursive: true })
-      git(root, 'worktree', 'add', '-q', '-B', branch, path, 'origin/main')
+      // CONTRACTOR_BASE is for trying the contractor's own unmerged changes with --no-pr; a real build starts from main.
+      git(root, 'worktree', 'add', '-q', '-B', branch, path, process.env.CONTRACTOR_BASE || 'origin/main')
       // Tests and the build need the installed packages; share them rather than reinstalling.
       for (const pkg of ['web', 'functions']) if (existsSync(join(root, pkg, 'node_modules'))) symlinkSync(join(root, pkg, 'node_modules'), join(path, pkg, 'node_modules'))
       const exclude = join(resolve(path, git(path, 'rev-parse', '--git-common-dir')), 'info/exclude')
@@ -150,6 +156,8 @@ export function gitRepo(root = ROOT) {
     /** This crew's earlier pull requests: merged = wanted, closed = not. Titles and states only. */
     history() { try { return JSON.parse(run('gh', ['pr', 'list', '--state', 'all', '--label', 'contractor', '--limit', '40', '--json', 'number,title,state'])) } catch { return [] } },
     put(wt, name, text) { writeFileSync(join(wt.path, '.contractor', name), text) },
+    /** A file in the checkout, or '' if it is not there. */
+    read(wt, path) { const p = join(wt.path, path); return existsSync(p) ? readFileSync(p, 'utf8') : '' },
     /** Files changed since `from` (default: since the last trade's commit). */
     diff(wt, from = 'HEAD') {
       git(wt.path, 'add', '-A', '-N') // make new files visible to diff without staging content
@@ -305,11 +313,20 @@ export class Contractor {
     const wt = this.state.worktree
     return async (out) => {
       if (!out?.done) return [`it stopped without finishing: ${String(out?.notes || out?.summary || 'no reason given').slice(0, 300)}`]
-      const bad = diffProblems(await this.repo.diff(wt), area, { allowEmpty })
+      const files = await this.repo.diff(wt)
+      const bad = diffProblems(files, area, { allowEmpty })
       if (bad.length) return bad
+      const agent = this.agentProblems(files)
+      if (agent.length) return agent
       const why = await this.repo.check(wt, AREAS[area].tests)
       return why ? [why] : []
     }
+  }
+
+  /** A lasting agent is judged on what its files SAY, not only on where they are. */
+  agentProblems(files) {
+    const wt = this.state.worktree
+    return agentIds(files).flatMap((id) => folderProblems(id, (name) => this.repo.read(wt, `ops/agents/${id}/${name}`)))
   }
 
   async keep(a, out) {
@@ -369,13 +386,14 @@ export class Contractor {
     const wt = this.state.worktree
     for (const round of [1, 2]) {
       const files = await this.repo.diff(wt, wt.base)
-      const bad = diffProblems(files, null)
+      const bad = [...diffProblems(files, null), ...this.agentProblems(files)]
       const why = bad.length ? bad.join('\n') : await this.repo.check(wt, finalTests(files))
       if (!why) return files
       this.note(`The finished build fails its checks: ${why.split('\n')[0]}`)
       if (round === 2) throw new Stop(`the finished build still fails its checks: ${why.slice(0, 240)}`)
       // The build is the browser app's, so its last trade is the likeliest owner; failing that, the last trade.
-      const owner = [...bp.trades].reverse().find((t) => t.area === (why.startsWith('functions') ? 'functions' : 'web')) ?? bp.trades.at(-1)
+      const area = why.startsWith('functions') ? 'functions' : /agents-test|ops\/agents\//.test(why) ? 'agent' : 'web'
+      const owner = [...bp.trades].reverse().find((t) => t.area === area) ?? bp.trades.at(-1)
       await this.trade(owner, `The parts passed alone but the whole build does not:\n\n${why}`)
     }
   }
@@ -511,9 +529,18 @@ function notify(text) {
 
 async function main(argv) {
   const [cmd, ...rest] = argv
-  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox', 'key', 'exam', 'rulings', 'lessons', 'review'].includes(cmd)) {
-    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
+  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox', 'key', 'exam', 'rulings', 'lessons', 'review', 'agent'].includes(cmd)) {
+    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 21).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
     return 2
+  }
+  if (cmd === 'agent') {
+    const [what, id] = rest
+    const yes = rest.includes('--yes')
+    if (what === 'run') return (await runAgent(id, { scheduled: rest.includes('--scheduled') })).failed ? 1 : 0
+    if (what === 'install') return installAgent(id, { yes })
+    if (what === 'remove') return removeAgent(id, { yes })
+    listAgents()
+    return 0
   }
   const c = new Contractor({ dir: join(ROOT, 'out/contractor'), app: readFileSync(join(ROOT, 'ops/scouts/prompts/_shared.md'), 'utf8').trim() })
   if (cmd === 'status') return c.status()

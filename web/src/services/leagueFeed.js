@@ -14,6 +14,7 @@ const TYPE_META = {
   trade: { glyph: '🤝', label: 'Trade' },
   record: { glyph: '🏆', label: 'League record' },
   milestone: { glyph: '🗓️', label: 'Calendar' },
+  answer: { glyph: '📊', label: 'By the numbers' }, // a contractor answer the commissioner chose to share
 }
 
 /** Glyph + the small line above a post's title. Unknown types still render. */

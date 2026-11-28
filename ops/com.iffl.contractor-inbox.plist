@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.iffl.contractor-inbox</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/Users/jaredtaylor/claude-agents/iffl-web-app/ops/contractor-inbox.sh</string>
+    </array>
+    <!-- Every 5 minutes: look for a question asked from the phone
+         (Admin → Ask) and answer it. The Mac must be on and awake; a question
+         asked while it sleeps is answered at the first knock after it wakes.
+         NOT installed automatically — copy it to ~/Library/LaunchAgents,
+         `launchctl load` it, and register it as a unit
+         (agent-control-center/scripts/register_launchd_units.py --auto). -->
+    <key>StartInterval</key>
+    <integer>300</integer>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>StandardOutPath</key>
+    <string>/Users/jaredtaylor/claude-agents/iffl-web-app/out/contractor-inbox.stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/jaredtaylor/claude-agents/iffl-web-app/out/contractor-inbox.stderr.log</string>
+</dict>
+</plist>

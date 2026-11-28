@@ -582,3 +582,13 @@ export const previewFeed = [
     title: 'Trade: Foley ↔ Wayne', publishedAt: new Date(Date.now() - 26 * 3600e3),
     body: 'Foley gets the running back he has needed since August; Wayne gets a 2027 first and the right to say he is building for the future.' },
 ]
+
+// Admin → Ask (the contractor's inbox) — one of each state, so the panel can be looked at without a Mac.
+const SAMPLE_REPORT = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#0A0D1A;color:#fff;font:16px/1.5 -apple-system,system-ui,sans-serif;padding:20px}h2{color:#F4A261;font-size:20px}</style></head><body><h2>Sample report</h2><p>The real report — headline, charts and tables — appears here, exactly as it does on the Mac.</p></body></html>'
+export const previewAsks = [
+  { id: 'ask-3', question: 'Now show only running backs', after: 'best-keeper-value-20261128-0431', status: 'working', askedAt: new Date(Date.now() - 4 * 60e3), startedAt: new Date(Date.now() - 2 * 60e3) },
+  { id: 'ask-2', question: 'Who was the biggest bust of 2026?', status: 'needs-you', askedAt: new Date(Date.now() - 3 * 3600e3), finishedAt: new Date(Date.now() - 3 * 3600e3 + 4 * 60e3),
+    note: 'What counts as a "bust" — the most auction dollars for the fewest points, or the biggest drop from last season?' },
+  { id: 'ask-1', question: 'Who is the best keeper value from 2026 season', status: 'done', askedAt: new Date(Date.now() - 26 * 3600e3), finishedAt: new Date(Date.now() - 26 * 3600e3 + 11 * 60e3),
+    answerId: 'best-keeper-value-20261128-0431', title: 'Best keeper value, 2026 season', headline: 'The best 2026 keeper value is a $7 wide receiver.', reportHtml: SAMPLE_REPORT },
+]

@@ -35,7 +35,10 @@ test('all three tests must pass, and the inspector must have judged exactly this
   assert.match(why(PR({ isDraft: true })), /draft/)
   assert.match(why(PR({ labels: [{ name: 'scout' }] })), /not built by the contractor/)
   assert.match(why(PR({ baseRefName: 'other' })), /not main/)
-  assert.match(why(PR({ mergeable: 'CONFLICTING' })), /cannot be merged/)
+  assert.match(why(PR({ mergeable: 'CONFLICTING' })), /conflicts with main/)
+  // Still not merged, but never called a conflict: five clean pull requests were once reported as conflicting.
+  assert.match(why(PR({ mergeable: 'UNKNOWN' })), /has not finished checking/)
+  assert.doesNotMatch(why(PR({ mergeable: 'UNKNOWN' })), /conflict/)
 })
 
 function hub(prs) { const h = { merged: [], open: () => prs, merge: (pr) => { h.merged.push(pr.number) } }; return h }

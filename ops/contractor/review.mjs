@@ -48,7 +48,9 @@ export function mergeProblems(pr, risk, tests) {
   if (pr.isDraft) out.push('it is a draft')
   if (pr.baseRefName !== 'main') out.push(`it targets ${pr.baseRefName}, not main`)
   if (!(pr.labels ?? []).some((l) => l.name === 'contractor')) out.push('it was not built by the contractor')
-  if (pr.mergeable !== 'MERGEABLE') out.push('GitHub says it cannot be merged cleanly')
+  // UNKNOWN is not a conflict: GitHub works this out lazily and answers UNKNOWN for a while after main moves.
+  if (pr.mergeable === 'CONFLICTING') out.push('it conflicts with main and needs updating')
+  else if (pr.mergeable !== 'MERGEABLE') out.push('GitHub has not finished checking whether it merges cleanly — look again in a minute')
   if (risk.level !== 'low') out.push(...risk.why)
   for (const t of Object.values(tests)) if (!t.pass) out.push(t.note)
   return out

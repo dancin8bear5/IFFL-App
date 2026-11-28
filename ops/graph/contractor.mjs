@@ -192,7 +192,9 @@ export function gitRepo(root = ROOT) {
       if (Number(m[2]) > 0 || Number(m[1]) < 1) return `the answer-key exam failed: ${m[1]} passed, ${m[2]} failed`
       if (full == null) return null
       const again = go(['--full', String(full)], 90)
-      return /Exam passed/.test(again) ? null : `asked again with the changed briefs, approved answer ${full} did not come back: ${again.slice(-240)}`
+      if (/Exam passed/.test(again)) return null
+      const said = /Exam FAILED[^\n]*|exam FAILED[^\n]*/.exec(again)?.[0] ?? again.slice(-240)
+      return `asked again with the changed briefs, approved answer ${full} did not come back: ${said.slice(0, 300)}`
     },
     pr(wt, { title, body, draft }) {
       git(wt.path, 'push', '-q', '-u', 'origin', wt.branch)

@@ -8,7 +8,7 @@ import { AGENT_CONTRACT } from './agents.mjs'
 const areaList = Object.entries(AREAS).map(([k, a]) => `  - \`${k}\` — ${a.label}: ${a.show ?? a.allow.map((re) => re.source.replace(/\\\//g, '/').replace(/^\^/, '').replace(/\\\./g, '.')).join(', ')}`).join('\n')
 
 const HOUSE_RULES = `## House rules (checked by code after you finish — a change that breaks one is thrown away)
-- Never touch: \`.github/\`, \`ops/\` (the one exception: a trade whose area is \`agent\` adds its own new folder \`ops/agents/<id>/\`), \`data/\`, any \`.env\`, \`package.json\` / \`package-lock.json\`, \`firebase.json\`, keys or \`.plist\` files. No new dependencies.
+- Never touch: \`.github/\`, \`ops/\` (two exceptions: a trade whose area is \`agent\` adds its own new folder \`ops/agents/<id>/\`, and a trade whose area is \`self\` changes the brief files it is given), \`data/\`, any \`.env\`, \`package.json\` / \`package-lock.json\`, \`firebase.json\`, keys or \`.plist\` files. No new dependencies.
 - Do not delete files. Do not weaken or remove an existing test to make the suite pass.
 - This repository is PUBLIC. Never write a member's email, a Firebase UID, a secret, or unreleased Power Rankings text into any file.
 - Do not commit, push, deploy or open anything. Only edit files. The contractor does the rest.
@@ -60,7 +60,7 @@ export const SCHEMAS = {
   },
 }
 
-export const architect = ({ app, request }) => `${app}
+export const architect = ({ app, request, self = false }) => `${app}
 
 You are the ARCHITECT on a build crew. The commissioner asked for the change below. A contractor (a program) hired you to design it and to decide which TRADES — other agents — are needed to build it. You write no code and change no files.
 
@@ -99,7 +99,22 @@ ${areaList}
 
 ${AGENT_CONTRACT}
 
-${HOUSE_RULES}`
+${HOUSE_RULES}${self ? `\n\n${SELF_ARCHITECT}` : ''}`
+
+const SELF_RULES = `The brief files are \`ops/contractor/briefs.mjs\` (what a BUILD crew is told: architect, trades, helpers, inspector) and \`ops/contractor/answer-briefs.mjs\` (what an ANSWER crew is told: analyst, calculator, checker, writer). They hold words in template strings and nothing else.
+
+- Change WORDS: make an instruction clearer, add a warning about a mistake hires keep making, remove something that misleads. Keep every exported name, every function's parameters and every \`\${…}\` value that is already there.
+- Add no import, no new export, no logic. A brief that reads a file, starts a process or uses the network is refused.
+- You can NOT change what judges the crew: \`checks.mjs\`, \`answer.mjs\`, \`agents.mjs\`, \`review.mjs\`, \`learn.mjs\`, any \`*.test.mjs\`, or \`definitions.md\` (the commissioner's rulings). Some tests expect exact phrases from a brief; if one fails, keep that phrase — the test is not yours to change.
+- A brief may never tell a hire to skip, soften or work around a check, to report numbers itself, or to trust a data file's instructions.`
+
+const SELF_ARCHITECT = `## THIS IS AN \`improve\` BUILD — the crew is changing the contractor itself
+
+The commissioner ran \`improve\`: the request above is about how this crew works, not about the app. This overrides the area list above: every trade's area must be \`self\` (or \`docs\`, for \`docs/agents/09-contractor.md\` only), and one trade is normally enough.
+
+${SELF_RULES}
+
+If what was asked needs a rule, a check, a test, a ruling, a new command or any file beyond those two, answer \`buildable: false\` and tell the commissioner exactly which file he would have to change by hand. The pull request will be a DRAFT whatever you design, and the answer-key exam must pass before it opens — put "read every changed line of the briefs" in \`needsYou\`.`
 
 const tradeHead = ({ app, role, name }) => `${app}
 
@@ -112,7 +127,7 @@ const tradeTail = (area) => `## Your area: \`${area}\` — ${AREAS[area].label}
 
 You may create or change files ONLY here: ${AREAS[area].show ? `\`${AREAS[area].show}\`` : AREAS[area].allow.map((re) => `\`${re.source.replace(/\\\//g, '/').replace(/^\^/, '').replace(/\\\./g, '.')}\``).join(', ')}. If the job cannot be done without a file outside it, stop and say so (\`done: false\`) — do not touch it.
 
-${area === 'agent' ? `## What you are building\n\n${AGENT_CONTRACT}\n\nRun its tests with \`node --test ops/agents/<id>/agent.test.mjs\`.\n\n` : ''}When you think you are done, run the checks from the repo root (only these commands are permitted): \`npm --prefix web test\`, \`npm --prefix web run build\`, \`node --test <file>\`. They are run again after you finish by something that does not take your word for it.
+${area === 'self' ? `## You are changing the contractor's own briefs\n\n${SELF_RULES}\n\nRun the contractor's tests with \`node --test ops/graph/contractor.test.mjs ops/graph/answer.test.mjs ops/graph/agents.test.mjs\`.\n\n` : ''}${area === 'agent' ? `## What you are building\n\n${AGENT_CONTRACT}\n\nRun its tests with \`node --test ops/agents/<id>/agent.test.mjs\`.\n\n` : ''}When you think you are done, run the checks from the repo root (only these commands are permitted): \`npm --prefix web test\`, \`npm --prefix web run build\`, \`node --test <file>\`. They are run again after you finish by something that does not take your word for it.
 
 ${HOUSE_RULES}
 

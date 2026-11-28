@@ -286,3 +286,42 @@ Then commit and push `agent-control-center` and run its `scripts/rudy.command`.
 A pull request that adds an agent touches `ops/`, so the review queue never
 merges it by itself.
 
+## Self-improvement — `improve` (Nov 28, 2026)
+
+The crew may propose changes to the contractor itself. Three rules, the
+commissioner's: **always a draft · never its own checks or tests · the answer
+key must pass.**
+
+```bash
+node ops/graph/contractor.mjs improve "what should be better"
+node ops/graph/contractor.mjs improve --lessons     # the request is built from logged, repeated mistakes
+node ops/graph/contractor.mjs improve --exam 2 "…"  # which approved answer is asked again (default 1)
+node ops/graph/contractor.mjs improve               # pick up a stopped one (re-sits the exam)
+```
+
+| It may change (words only) | It may never change |
+|---|---|
+| `ops/contractor/briefs.mjs` — what a build crew is told | `checks.mjs`, `answer.mjs`, `agents.mjs`, `review.mjs`, `learn.mjs` |
+| `ops/contractor/answer-briefs.mjs` — what an answer crew is told | every `*.test.mjs`, `definitions.md`, anything else in `ops/` |
+
+How each rule is held, in code:
+
+- **Only `improve` opens those two files.** `blueprintProblems` refuses a
+  `self` trade in an ordinary build, and anything but `self`/`docs` in an
+  `improve` one. `diffProblems` treats them as off limits otherwise.
+- **Words only.** `selfProblems` reads the lines the crew added: an import, a
+  started process, an eval or a file write is refused.
+- **The tests still judge it.** `ops-test` (the whole `ops/` suite) runs on
+  the change; the crew cannot edit a test to make it pass.
+- **The exam.** `repo.exam` runs the checkout's `exam` against the key on this
+  Mac. When `answer-briefs.mjs` changed it also runs `exam --full <n>`: a real
+  crew, briefed with the changed words, must bring back every headline number
+  of an answer the commissioner approved. No pass, no pull request.
+- **Always a draft.** Marked at the top as the crew's work on itself. The
+  review queue cannot merge it: it is a draft, it touches `ops/`, and its
+  inspection is recorded as not passed.
+
+What it cannot improve: a rule, a check, a ruling, a new command. The
+architect is told to answer "not buildable" and name the file the
+commissioner would change by hand.
+

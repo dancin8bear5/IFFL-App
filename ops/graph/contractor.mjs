@@ -22,6 +22,7 @@
 //   node ops/graph/contractor.mjs build --answer <id>             put that answer on the site, as a pull request
 //   node ops/graph/contractor.mjs reset                           shelve the current build (nothing is deleted)
 //   node ops/graph/contractor.mjs agent list|run|install|remove   lasting agents the crew built (agents.mjs)
+//   node ops/graph/contractor.mjs improve "…" | --lessons          the crew proposes better briefs for itself: always a draft
 //
 // It writes no app code. It HIRES — each hire is a headless Claude Code
 // session with a written brief — and it trusts none of them:
@@ -67,9 +68,9 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { claude, models } from './scouts.mjs'
 import { parseGitDiff } from '../scouts/policy.mjs'
-import { AREAS, MAX_HIRES, blueprintProblems, diffProblems, finalTests, flags, planProblems, reportProblems, slug } from '../contractor/checks.mjs'
+import { ANSWER_BRIEFS, AREAS, MAX_HIRES, SELF_FILES, blueprintProblems, diffProblems, finalTests, flags, planProblems, reportProblems, selfProblems, slug } from '../contractor/checks.mjs'
 import * as briefs from '../contractor/briefs.mjs'
-import { prHistoryText } from '../contractor/learn.mjs'
+import { prHistoryText, standing } from '../contractor/learn.mjs'
 import { review, recordInspected } from './review.mjs'
 import { treeHtml } from '../contractor/tree.mjs'
 import { agentIds, folderProblems } from '../contractor/agents.mjs'
@@ -124,6 +125,8 @@ export function gitRepo(root = ROOT) {
     'web-test': (wt) => run('npm', ['--prefix', 'web', 'test'], wt, { timeout: 10 * MIN }),
     'web-build': (wt) => run('npm', ['--prefix', 'web', 'run', 'build'], wt, { timeout: 10 * MIN }),
     'functions-test': (wt) => run('node', ['--test', ...readdirSync(join(wt, 'functions')).filter((f) => f.endsWith('.test.js'))], join(wt, 'functions'), { timeout: 10 * MIN }),
+    // The contractor's own tests: an `improve` build changed what hires are told, and these pin what must not move.
+    'ops-test': (wt) => run('node', ['--test', ...['graph', 'scouts'].flatMap((d) => readdirSync(join(wt, 'ops', d)).filter((f) => f.endsWith('.test.mjs')).map((f) => `ops/${d}/${f}`))], wt, { timeout: 10 * MIN }),
     // Each lasting agent's own tests, plus the test that holds every agent folder to the rules.
     'agents-test': (wt) => run('node', ['--test', 'ops/graph/agents.test.mjs', ...readdirSync(join(wt, 'ops/agents')).map((d) => `ops/agents/${d}/agent.test.mjs`).filter((p) => existsSync(join(wt, p)))], wt, { timeout: 5 * MIN }),
   }
@@ -176,6 +179,23 @@ export function gitRepo(root = ROOT) {
       for (const k of kinds) { try { TESTS[k](wt.path) } catch (e) { return failed(k, e) } }
       return null
     },
+    /**
+     * The answer-key exam, run with the CHECKOUT'S code against the key on this Mac. Returns why it failed, or null.
+     * `full` (a key number) also asks that approved question again with a real crew briefed by the changed briefs.
+     */
+    exam(wt, { full = null } = {}) {
+      const env = { ...process.env, CONTRACTOR_ANSWERS: process.env.CONTRACTOR_ANSWERS || join(root, 'out/contractor/answers') }
+      const go = (args, mins) => { try { return run('node', ['ops/graph/contractor.mjs', 'exam', ...args], wt.path, { env, timeout: mins * MIN }) } catch (e) { return `FAILED ${String((e.stdout ?? '') + (e.stderr ?? '')).trim().split('\n').slice(-4).join(' ')}` } }
+      const plain = go([], 10)
+      const m = /exam: (\d+) passed, (\d+) failed/.exec(plain)
+      if (!m) return /answer key is empty/.test(plain) ? 'the answer key is empty — approve an answer first (`key add <id>`), so there is something the change can be held to' : `the exam did not finish: ${plain.slice(-200)}`
+      if (Number(m[2]) > 0 || Number(m[1]) < 1) return `the answer-key exam failed: ${m[1]} passed, ${m[2]} failed`
+      if (full == null) return null
+      const again = go(['--full', String(full)], 90)
+      if (/Exam passed/.test(again)) return null
+      const said = /Exam FAILED[^\n]*|exam FAILED[^\n]*/.exec(again)?.[0] ?? again.slice(-240)
+      return `asked again with the changed briefs, approved answer ${full} did not come back: ${said.slice(0, 300)}`
+    },
     pr(wt, { title, body, draft }) {
       git(wt.path, 'push', '-q', '-u', 'origin', wt.branch)
       // What the review queue trusts later: the inspector judged exactly this commit.
@@ -199,6 +219,7 @@ export function prBody(state, files) {
   const look = [...flags(files), ...(state.risk ? [state.risk] : [])]
   const lines = files.reduce((n, f) => n + f.added + f.deleted, 0)
   return [
+    ...(state.self ? ['> **Draft — the crew is changing the contractor itself.** It wrote this about its own briefs. It never merges itself: read every changed line.', ''] : []),
     ...(open.length ? ['> **Draft — the inspector still lists problems.** Read these before anything else:', ...open.map((p) => `> - ${p.trade}: ${p.problem}`), ''] : []),
     "Built by the **contractor's crew** (`ops/graph/contractor.mjs`) from this request:", '', `> ${state.request}`,
     '', '## What changes', bp.summary,
@@ -210,6 +231,7 @@ export function prBody(state, files) {
     '', '## Automatic checks',
     `- Every trade stayed inside its area, and the whole change inside the limits: ${files.length} file${files.length === 1 ? '' : 's'}, ${lines} lines`,
     `- ${finalTests(files).map((t) => `\`${t}\``).join(', ')}: passed`,
+    ...(state.exam ? [`- Answer-key exam: ${state.exam}`] : []),
     '', '🤖 Generated with [Claude Code](https://claude.com/claude-code)',
   ].join('\n')
 }
@@ -299,8 +321,8 @@ export class Contractor {
     try { past = prHistoryText(this.repo.history?.() ?? []) } catch { /* no memory is not a reason to stop */ }
     const bp = await this.work(a, {
       kind: 'architect', schema: briefs.SCHEMAS.blueprint,
-      brief: (extra) => [briefs.architect({ app: this.app, request: s.request }), past, extra].filter(Boolean).join('\n\n'),
-      check: (out) => blueprintProblems(out),
+      brief: (extra) => [briefs.architect({ app: this.app, request: s.request, self: Boolean(s.self) }), past, extra].filter(Boolean).join('\n\n'),
+      check: (out) => blueprintProblems(out, { self: Boolean(s.self) }),
     })
     s.blueprint = bp
     if (bp.buildable === false) return bp
@@ -320,6 +342,8 @@ export class Contractor {
       if (bad.length) return bad
       const agent = this.agentProblems(files)
       if (agent.length) return agent
+      const own = await this.ownProblems(files)
+      if (own.length) return own
       const why = await this.repo.check(wt, AREAS[area].tests)
       return why ? [why] : []
     }
@@ -329,6 +353,24 @@ export class Contractor {
   agentProblems(files) {
     const wt = this.state.worktree
     return agentIds(files).flatMap((id) => folderProblems(id, (name) => this.repo.read(wt, `ops/agents/${id}/${name}`)))
+  }
+
+  /** An `improve` build changed the contractor's own briefs: judge the lines it added. */
+  async ownProblems(files) {
+    if (!files.some((f) => SELF_FILES.includes(f.path))) return []
+    return selfProblems(await this.repo.patch(this.state.worktree))
+  }
+
+  /** Self-improvement is held to the answer key: every approved calculation still runs, and — when the answer crew's briefs changed — one approved question comes back from a newly briefed crew. */
+  async selfExam(files) {
+    const s = this.state
+    if (!s.self || s.exam) return
+    const full = files.some((f) => f.path === ANSWER_BRIEFS) ? (s.examKey ?? 1) : null
+    this.note(`Answer-key exam${full ? ` — and asking approved answer ${full} again with the changed briefs (a real crew; this takes a while)` : ''}`)
+    const why = await this.repo.exam(s.worktree, { full })
+    if (why) throw new Stop(why)
+    s.exam = full ? `passed, and approved answer ${full} came back from a crew briefed by the changed briefs` : 'passed (the answer crew\'s briefs were not changed, so no question was asked again)'
+    this.note(`Exam: ${s.exam}`)
   }
 
   async keep(a, out) {
@@ -388,13 +430,13 @@ export class Contractor {
     const wt = this.state.worktree
     for (const round of [1, 2]) {
       const files = await this.repo.diff(wt, wt.base)
-      const bad = [...diffProblems(files, null), ...this.agentProblems(files)]
+      const bad = [...diffProblems(files, null, { self: Boolean(this.state.self) }), ...this.agentProblems(files), ...(await this.ownProblems(files))]
       const why = bad.length ? bad.join('\n') : await this.repo.check(wt, finalTests(files))
       if (!why) return files
       this.note(`The finished build fails its checks: ${why.split('\n')[0]}`)
       if (round === 2) throw new Stop(`the finished build still fails its checks: ${why.slice(0, 240)}`)
       // The build is the browser app's, so its last trade is the likeliest owner; failing that, the last trade.
-      const area = why.startsWith('functions') ? 'functions' : /agents-test|ops\/agents\//.test(why) ? 'agent' : 'web'
+      const area = this.state.self ? 'self' : why.startsWith('functions') ? 'functions' : /agents-test|ops\/agents\//.test(why) ? 'agent' : 'web'
       const owner = [...bp.trades].reverse().find((t) => t.area === area) ?? bp.trades.at(-1)
       await this.trade(owner, `The parts passed alone but the whole build does not:\n\n${why}`)
     }
@@ -414,7 +456,7 @@ export class Contractor {
   }
 
   // ── build ──
-  async build(request, { noPr = false, planOnly = false, attach = null } = {}) {
+  async build(request, { noPr = false, planOnly = false, attach = null, self = false, examKey = null } = {}) {
     const prev = existsSync(this.stateFile) ? JSON.parse(readFileSync(this.stateFile, 'utf8')) : null
     if (prev && request && request !== prev.request) {
       if (!['done', 'held', 'declined', 'planned'].includes(prev.status)) {
@@ -448,7 +490,7 @@ export class Contractor {
       this.note('Picking up where the last run stopped')
     } else {
       const at = this.now().toISOString().replace(/[-:]/g, '').slice(0, 13).replace('T', '-')
-      this.state = { id: `${slug(request)}-${at}`, request, attach, status: 'building', title: '', agents: [], log: [], inspections: 0, openProblems: null }
+      this.state = { id: `${slug(request)}-${at}`, request, attach, ...(self ? { self: true, examKey } : {}), status: 'building', title: '', agents: [], log: [], inspections: 0, openProblems: null }
       this.note(`Contractor started. You asked for: ${request}`)
     }
     const s = this.state
@@ -482,15 +524,17 @@ export class Contractor {
         for (const p of s.openProblems) await this.trade(bp.trades.find((t) => t.id === p.trade), p.problem)
         files = await this.wholeCheck(bp)
       }
+      await this.selfExam(files)
       if (noPr) {
         s.status = 'held'
         this.note(`Done, held before the pull request (--no-pr). The work is in ${s.worktree.path}`)
         return 0
       }
-      const draft = s.openProblems.length > 0
+      // The crew's changes to itself are never offered as ready.
+      const draft = Boolean(s.self) || s.openProblems.length > 0
       s.pr = { url: await this.repo.pr(s.worktree, { title: bp.title, body: prBody(s, files), draft }), draft }
       s.status = 'done'
-      this.note(`Done. ${draft ? 'DRAFT pull request (the inspector still lists problems)' : 'Pull request'}: ${s.pr.url}`)
+      this.note(`Done. ${s.self ? 'DRAFT pull request (the crew changed its own briefs — yours to read)' : draft ? 'DRAFT pull request (the inspector still lists problems)' : 'Pull request'}: ${s.pr.url}`)
       return 0
     } catch (e) {
       if (!(e instanceof Stop)) e.message = `something broke outside the crew — ${e.message}`
@@ -531,8 +575,8 @@ function notify(text) {
 
 async function main(argv) {
   const [cmd, ...rest] = argv
-  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox', 'key', 'exam', 'rulings', 'lessons', 'review', 'agent'].includes(cmd)) {
-    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 21).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
+  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox', 'key', 'exam', 'rulings', 'lessons', 'review', 'agent', 'improve'].includes(cmd)) {
+    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 22).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
     return 2
   }
   if (cmd === 'agent') {
@@ -547,7 +591,8 @@ async function main(argv) {
   const c = new Contractor({ dir: join(ROOT, 'out/contractor'), app: readFileSync(join(ROOT, 'ops/scouts/prompts/_shared.md'), 'utf8').trim() })
   if (cmd === 'status') return c.status()
   if (cmd === 'reset') return c.reset()
-  const answers = join(ROOT, 'out/contractor/answers')
+  // CONTRACTOR_ANSWERS: an `improve` build runs the exam from its own checkout against the key on this Mac.
+  const answers = process.env.CONTRACTOR_ANSWERS || join(ROOT, 'out/contractor/answers')
   if (cmd === 'ask') {
     const a = new Answers({ dir: answers, hire: hireClaude })
     const at = rest.indexOf('--after')
@@ -604,6 +649,19 @@ async function main(argv) {
     if (done.length || stopped.length) notify(`${done.length} answer(s) refreshed${stopped.length ? `, ${stopped.length} stopped` : ''}`)
     return stopped.length ? 1 : 0
   }
+  let self = false, examKey = null
+  if (cmd === 'improve') {
+    self = true
+    const ex = rest.indexOf('--exam')
+    if (ex >= 0) { examKey = Number(rest[ex + 1]) || 1; rest.splice(ex, 2) }
+    if (rest.includes('--lessons')) {
+      // The request is written by code from the mistakes log — what the crew got wrong on two or more questions.
+      const log = new Answers({ dir: answers, hire: hireClaude }).lessons()
+      const found = ['analyst', 'calculator', 'checker', 'writer'].flatMap((role) => standing(log, role).map((l) => `- the ${role}: ${l.text} (${l.times} questions)`))
+      if (!found.length) { console.log('[contractor] no mistake has shown up on two different questions yet — nothing to improve from. Say what to improve: improve "…"'); return 0 }
+      rest.splice(0, rest.length, ...rest.filter((a) => a.startsWith('--')), `Hires on the answer crew keep making these mistakes; each was caught by a check on more than one question. Change their briefs so each hire is told plainly, up front, how not to make it:\n${found.join('\n')}`)
+    }
+  }
   let attach = null
   const from = rest.indexOf('--answer')
   let request = rest.filter((a, i) => !a.startsWith('--') && i !== (from < 0 ? -1 : from + 1)).join(' ').trim() || null
@@ -611,7 +669,7 @@ async function main(argv) {
     try { ({ request, attach } = answerForBuild(answers, rest[from + 1])) } catch (e) { console.log(`[contractor] ${e.message}`); return 1 }
   }
   console.log(`[contractor] watch it: open ${join(ROOT, 'out/contractor/build/tree.html')}`)
-  const code = await c.build(request, { noPr: rest.includes('--no-pr'), planOnly: cmd === 'plan', attach })
+  const code = await c.build(request, { noPr: rest.includes('--no-pr'), planOnly: cmd === 'plan', attach, self, examKey })
   const s = c.state
   if (s) notify(s.status === 'done' ? (s.pr?.url ? `Pull request ready: ${s.title}` : `Built and held: ${s.title}`) : s.status === 'planned' ? `Planned: ${s.title}` : `Stopped — ${s.log.at(-1)?.slice(10, 150)}`)
   return code

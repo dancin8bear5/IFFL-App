@@ -22,7 +22,8 @@
 # Deploys are ON DEMAND (Oct 5, 2026): merging to main only runs tests. To ship, run
 # .github/workflows/deploy.yml by hand: `gh workflow run deploy.yml --ref main` (or Actions → Deploy + verify
 # → Run workflow). It tests, deploys, smokes the live site and auto-rolls hosting back on failure.
-# No auto-merge, no Claude fixer, no Telegram report — all retired with the automation.
+# No Claude fixer, no Telegram report — retired with the automation. The ONE auto-merge is the
+# contractor's review queue (Nov 28, 2026): low-risk + three tests, and it never deploys.
 
 # Deploy Cloud Functions
 cd ~/claude-agents/iffl-web-app && firebase deploy --only functions
@@ -307,6 +308,25 @@ cd ~/claude-agents/iffl-web-app && git pull --no-rebase origin claude/insanity-l
       computed from a draft; it becomes law only in `definitions.md`.
     - **Pull requests.** The architect is shown this crew's merged and closed
       pull requests (titles only). Closing one is how you say no.
+  - **The review queue, and the one way a pull request merges itself**
+    (Nov 28, 2026 — the commissioner's ruling). `contractor.mjs review` lists
+    every open pull request and what it waits on (`out/contractor/review.html`).
+    `review --merge` merges one ONLY when it is low-risk AND passes all three
+    tests. **Merging never deploys.** Rules: `ops/contractor/review.mjs`.
+    - **Low-risk is judged from the files**, never the title: docs (`*.md`),
+      plus a SMALL change under `web/src` (5 files, 150 lines). Never rules,
+      functions, `ops/` (so never `definitions.md` — a ruling is his), data,
+      dependencies, e2e, Admin, Login, `context/` or `firestoreService.js`,
+      and never a deleted or emptied file.
+    - **Three tests:** GitHub's `test` check passed; the contractor's
+      inspector approved EXACTLY this commit (`out/contractor/inspected.json`,
+      written when the pull request opens — a later push voids it); the
+      answer-key exam passes with at least one answer on the key.
+    - Only pull requests the contractor built on this Mac can qualify. A
+      scout's, a person's or a draft always waits. Three merges a run at most;
+      GitHub refuses the merge if the branch moved after it was judged.
+    - `ops/com.iffl.contractor-review.plist` (Sundays 6pm) is **NOT installed
+      by default**; installing it means registering it as a unit.
   - **The answer key** (Nov 28, 2026). `key add <id>` approves an answer;
     `exam` re-runs every approved calculation on the data it was approved
     on and names any number that moved — no hires, run it after touching

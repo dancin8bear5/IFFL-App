@@ -216,3 +216,22 @@ No model is retrained. Learning is text put into the next hire's brief by
 - `lessons` prints what each job is told today and how many questions each line came from.
 - `rulings` lists questions stopped on him, each with the ruling the analyst drafted. A draft is a suggestion; nothing is computed from it.
 - A hire's opinion of its own work is never a source. Approved methods are withheld during `exam --full`.
+
+## The review queue (Nov 28, 2026)
+
+`node ops/graph/contractor.mjs review` lists every open pull request, oldest
+first, and says what each waits on. It writes `out/contractor/review.html`.
+
+`review --merge` lets a pull request merge itself when ALL of this holds:
+
+| | |
+|---|---|
+| Low-risk | Only docs, or a small change under `web/src` (5 files, 150 lines). Judged from the files. |
+| Test 1 | GitHub's tests and build passed. |
+| Test 2 | The inspector approved exactly this version. |
+| Test 3 | The answer-key exam passes. |
+| Also | Built by the contractor on this Mac, not a draft, targets `main`, merges cleanly. |
+
+Merging never deploys. At most three merge per run. Everything else waits.
+The weekly schedule (`ops/com.iffl.contractor-review.plist`, Sundays 6pm) is
+not installed by default.

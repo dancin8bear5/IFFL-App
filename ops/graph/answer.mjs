@@ -175,7 +175,7 @@ export class Answers {
   }
 
   /** Hire, check by code, one retry shown why, then stop. */
-  async work(id, name, { kind, schema, brief, check }) {
+  async work(id, name, { kind, schema, brief, check, cwd = null }) {
     const s = this.state
     let a = s.agents.find((x) => x.id === id)
     if (!a) s.agents.push(a = { id, name, status: 'hired', tries: 0, cost: 0 })
@@ -188,7 +188,7 @@ export class Answers {
       this.note(`${name}: at work (try ${attempt})`)
       let got
       try {
-        got = await this.hire({ kind, prompt, cwd: s.folder, schema })
+        got = await this.hire({ kind, prompt, cwd: cwd ?? s.folder, schema })
         a.cost = Math.round((a.cost + (got.cost ?? 0)) * 10000) / 10000
         problems = await check(got.out)
       } catch (e) {
@@ -205,8 +205,9 @@ export class Answers {
   }
 
   /** The calculator's check: only calc.mjs is left on the desk, the text is allowed, and it runs sealed to a usable result. */
-  calcCheck(before) {
-    const s = this.state
+  calcCheck(before, { folder = this.state.folder, keep = null } = {}) {
+    const s = { folder }
+    const st = this.state
     return async (out) => {
       if (!out?.done) return [`it stopped without finishing: ${String(out?.notes || out?.summary || 'no reason given').slice(0, 300)}`]
       // Scratch files it left behind are shelved, not held against it: it has no
@@ -222,10 +223,46 @@ export class Answers {
       try { result = JSON.parse(printed) } catch { return [`calc.mjs must print one JSON object and nothing else — it printed: ${String(printed).slice(0, 120)}`] }
       const wrong = A.resultProblems(result)
       if (wrong.length) return wrong
-      s.result = result
+      if (keep) keep(result); else st.result = result
       this.desk.write(s.folder, 'result.json', JSON.stringify(result, null, 2))
       return []
     }
+  }
+
+  /**
+   * A second calculator, alone, in a folder of its own with the same data.
+   * It runs BEFORE the first is hired, so there is nothing of the first's
+   * for it to find. If it cannot finish, the answer goes on with one.
+   */
+  async secondOpinion() {
+    const s = this.state
+    const folder = `${s.folder}-second`
+    this.desk.reopen(s.folder, folder)
+    const before = new Set([...this.desk.files(folder), 'result.json'])
+    let result = null
+    try {
+      await this.work('second', 'Second calculator', {
+        kind: 'calculator', schema: A.SCHEMAS.calc, cwd: folder,
+        brief: (extra) => A.calculator({ question: s.question, plan: s.plan, snapshot: s.snapshot, note: [A.SECOND_NOTE, extra].filter(Boolean).join('\n\n') }),
+        check: this.calcCheck(before, { folder, keep: (r) => { result = r } }),
+      })
+    } catch (e) {
+      if (!(e instanceof Stop)) throw e
+      s.second = { failed: true }
+      this.note('The second calculator did not finish — going on with one calculation')
+      return null
+    }
+    return { folder, result }
+  }
+
+  /** Put the second's work beside the first's and record where they part. */
+  compareSecond(sec) {
+    const s = this.state
+    this.desk.write(s.folder, 'second-calc.mjs', this.desk.read(sec.folder, 'calc.mjs'))
+    this.desk.write(s.folder, 'second-result.json', JSON.stringify(sec.result, null, 2))
+    const missing = A.missingNumbers(s.result, sec.result), extra = A.missingNumbers(sec.result, s.result)
+    s.second = { missing, extra, agreed: (s.result.facts ?? []).filter((f) => typeof f.value === 'number').length - missing.length }
+    return s.second
   }
 
   async calculate(note = '') {
@@ -254,8 +291,9 @@ export class Answers {
   /**
    * @param after   the id of a finished answer this question follows up on, or `last`
    * @param frozen  an approved answer's saved state: answer on ITS data, not today's (the exam)
+   * @param twice   hire a second calculator whatever the analyst chose
    */
-  async ask(question, { after = null, frozen = null } = {}) {
+  async ask(question, { after = null, frozen = null, twice = false } = {}) {
     if (!question) { this.say('[contractor] ask what? — ask "your question"'); return 2 }
     let parent = null
     if (after) {
@@ -294,12 +332,22 @@ export class Answers {
         return 1
       }
       this.note(`Method: ${s.plan.title}`)
+      s.crew = A.crewFor(s.plan, { twice })
+      this.note(`Crew for this question: calculator${s.crew.second ? ', a second calculator working alone' : ''}, checker${s.crew.writer ? ', writer' : ' — no write-up'}${s.crew.why ? ` (${s.crew.why.slice(0, 160)})` : ''}`)
 
+      const sec = s.crew.second ? await this.secondOpinion() : null
       await this.calculate()
+      const parted = () => {
+        if (!sec) return ''
+        const c = this.compareSecond(sec)
+        this.note(c.missing.length || c.extra.length ? `The two calculations part on ${c.missing.length + c.extra.length} headline number(s) — the checker is shown both` : `The two calculations agree on all ${c.agreed} headline number(s)`)
+        return c.missing.length || c.extra.length ? A.secondDisagrees(c) : ''
+      }
+      let split = parted()
       for (const round of [1, 2]) {
         const rep = await this.work('checker', 'Checker', {
           kind: 'checker', schema: A.SCHEMAS.check,
-          brief: (extra) => A.checker({ question, plan: s.plan, note: extra }),
+          brief: (extra) => A.checker({ question, plan: s.plan, note: [split, extra].filter(Boolean).join('\n\n') }),
           check: (out) => A.checkerProblems(out),
         })
         s.caveats = rep.caveats ?? []
@@ -308,10 +356,12 @@ export class Answers {
         this.note(`Checker found ${s.openProblems.length} problem(s): ${s.openProblems.map((p) => p.slice(0, 90)).join('; ')}`)
         if (round === 2) break
         await this.calculate(`## A second, stronger model read your calculation and found it WRONG\n${s.openProblems.map((p) => `- ${p}`).join('\n')}\n\ncalc.mjs is still in this folder. Fix exactly these and leave the rest.`)
+        split = parted()
       }
 
       // Words are optional; numbers are not. A write-up that fails twice is dropped, not the answer.
-      try {
+      if (!s.crew.writer) this.note('No write-up for this one — the analyst chose numbers only')
+      else try {
         s.words = await this.work('writer', 'Writer', {
           kind: 'writer', schema: A.SCHEMAS.words,
           brief: (extra) => A.writer({ question, plan: s.plan, result: s.result, note: extra }),

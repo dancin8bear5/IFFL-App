@@ -52,6 +52,21 @@ opens `out/contractor/answers/<id>/report.html` on this Mac (git ignores
 | Checker | A different, stronger model reads the calculation and its output. One fix round. | Names a problem if it fails. Doubts that survive lead the report. |
 | Writer | A headline and a few paragraphs. | Every digit must be in the calculation's output (rounding allowed). Two misses and the report ships with numbers only. |
 
+**The crew is chosen for the question** (Nov 28, 2026). A calculator and a
+checker are always hired. The analyst decides two things and must say why:
+
+- **A second calculator** (`crew.second`) for a question where a wrong
+  number would be hard to spot — a ranking, several joins, money and points
+  mixed. It works alone, in a folder of its own with the same data, and it
+  is hired BEFORE the first, so there is nothing of the first's for it to
+  find. Code compares the two outputs. Where they part, the checker is shown
+  both and decides from the data, not by majority; the report says whether
+  they agreed. A second that cannot finish does not stop the answer.
+- **No writer** (`crew.writer: false`) for a plain lookup.
+
+`ask --twice "…"` hires the second calculator whatever the analyst chose.
+It costs about as much again as the calculation.
+
 **Code computes every number.** The calculator's own claims are ignored; the
 numbers are what `calc.mjs` printed when run under `sandbox-exec` with no
 network, no writes and no reads outside its folder.

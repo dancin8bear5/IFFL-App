@@ -285,6 +285,11 @@ cd ~/claude-agents/iffl-web-app && git pull --no-rebase origin claude/insanity-l
       overwrites a post. This is NOT the "data stories" the scouts were
       denied: these numbers were printed by sealed code, and he reads the
       post before it goes out.
+  - **The crew is chosen per question** (Nov 28, 2026). The analyst may add
+    a second calculator who works alone (hired first, own folder, same data)
+    and may drop the writer; it must say why. Code compares the two
+    outputs; where they part the checker sees both. `ask --twice` forces
+    the second. Calculator and checker are never optional.
   - **The answer key** (Nov 28, 2026). `key add <id>` approves an answer;
     `exam` re-runs every approved calculation on the data it was approved
     on and names any number that moved — no hires, run it after touching

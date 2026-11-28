@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Answers, answerForBuild, realDesk, sealProfile } from './answer.mjs'
 const HERE = dirname(fileURLToPath(import.meta.url))
-import { askProblems, calcProblems, chartsHtml, checkerProblems, encodeFields, factChanges, knownNumbers, methodProblems, missingNumbers, LIVE, reportHtml, resultDiff, resultProblems, shareProblems, sharePost, trimLive, trimPlayer, wordProblems } from '../contractor/answer.mjs'
+import { askProblems, calcProblems, crewFor, chartsHtml, checkerProblems, encodeFields, factChanges, knownNumbers, methodProblems, missingNumbers, LIVE, reportHtml, resultDiff, resultProblems, shareProblems, sharePost, trimLive, trimPlayer, wordProblems } from '../contractor/answer.mjs'
 
 // No Claude, no database, no sandbox: a fake crew and a fake desk. What is
 // under test is the rule the mode exists for — code computes every number.
@@ -568,4 +568,72 @@ test('the full exam asks again on the approved answer\'s data and fails when an 
   assert.equal(await c.a.examFull(id), 1)
   assert.deepEqual(c.a.state.exam.missing, [{ label: 'WR points per game against M. Zurek', value: 41.27 }])
   assert.match(reportHtml(c.a.state), /1 approved number\(s\) did NOT come back/)
+})
+
+// ── a crew chosen for the question ─────────────────────────────
+
+test('crewFor: one calculator and a writer unless the analyst says otherwise; --twice overrides; a choice needs a reason', () => {
+  assert.deepEqual(crewFor(PLAN), { second: false, writer: true, why: '' })
+  assert.deepEqual(crewFor({ ...PLAN, crew: { second: true, writer: false, why: 'a ranking' } }), { second: true, writer: false, why: 'a ranking' })
+  assert.equal(crewFor(PLAN, { twice: true }).second, true)
+  assert.match(crewFor(PLAN, { twice: true }).why, /you asked/)
+  assert.equal(crewFor({ ...PLAN, crew: 'two' }).second, false)
+  assert.match(methodProblems({ ...PLAN, crew: { second: true } })[0], /crew\.why/)
+  assert.match(methodProblems({ ...PLAN, crew: ['second'] })[0], /must be/)
+  assert.deepEqual(methodProblems({ ...PLAN, crew: { second: false } }), [])
+})
+
+test('an ordinary question hires no second calculator', async () => {
+  const c = crew()
+  assert.equal(await c.a.ask('WR points against M. Zurek'), 0)
+  assert.deepEqual(c.kinds(), ['analyst', 'calculator', 'checker', 'writer'])
+  assert.equal(c.a.state.second, undefined)
+  assert.equal(c.desk.reopened.length, 0)
+})
+
+test('the second calculator works first, in its own folder, and agreement is recorded', async () => {
+  const c = crew({ analyst: () => ({ ...PLAN, crew: { second: true, why: 'a ranking someone will act on' } }) })
+  assert.equal(await c.a.ask('WR points against M. Zurek'), 0)
+  const id = c.a.state.id
+  assert.deepEqual(c.kinds(), ['analyst', 'calculator', 'calculator', 'checker', 'writer'])
+  assert.equal(c.calls[1].cwd, `/answers/${id}-second`)
+  assert.equal(c.calls[2].cwd, `/answers/${id}`)
+  assert.match(c.calls[1].prompt, /You are the SECOND calculator/)
+  assert.doesNotMatch(c.calls[2].prompt, /SECOND calculator/)
+  assert.deepEqual(c.desk.reopened, [{ from: `/answers/${id}`, folder: `/answers/${id}-second` }])
+  assert.deepEqual(c.a.state.second, { missing: [], extra: [], agreed: 2 })
+  assert.ok(c.desk.read(`/answers/${id}`, 'second-calc.mjs'))
+  assert.doesNotMatch(c.calls[3].prompt, /did NOT reach the same numbers/)
+  assert.match(reportHtml(c.a.state), /Worked out twice: a second calculator, working alone, reached the same 2 headline/)
+  assert.deepEqual(c.desk.list('/answers'), [id])
+})
+
+test('when the two part, the checker is shown both and the report says so', async () => {
+  const other = JSON.parse(JSON.stringify(RESULT))
+  other.facts[0].value = 39.9
+  const c = crew({ analyst: () => PLAN }, { printed: (n) => JSON.stringify(n === 1 ? other : RESULT) })
+  assert.equal(await c.a.ask('WR points against M. Zurek', { twice: true }), 0)
+  const checker = c.calls.find((x) => x.kind === 'checker')
+  assert.match(checker.prompt, /did NOT reach the same numbers/)
+  assert.match(checker.prompt, /WR points per game against M\. Zurek: 41\.27/)
+  assert.match(checker.prompt, /WR points per game against M\. Zurek: 39\.9/)
+  assert.deepEqual(c.a.state.second.missing.map((m) => m.value), [41.27])
+  assert.deepEqual(c.a.state.second.extra.map((m) => m.value), [39.9])
+  assert.match(reportHtml(c.a.state), /the two did not fully agree/)
+})
+
+test('a second calculator that cannot finish does not stop the answer', async () => {
+  let n = 0
+  const c = crew({ calculator: (t, call, desk) => { n += 1; if (n <= 2) return { done: false, summary: '', notes: 'stuck' }; desk.write(call.cwd, 'calc.mjs', CALC); return { done: true, summary: 'ok' } } })
+  assert.equal(await c.a.ask('WR points against M. Zurek', { twice: true }), 0)
+  assert.deepEqual(c.a.state.second, { failed: true })
+  assert.equal(c.a.state.status, 'done')
+  assert.match(reportHtml(c.a.state), /rests on one calculation/)
+})
+
+test('writer: false gives numbers only', async () => {
+  const c = crew({ analyst: () => ({ ...PLAN, crew: { writer: false, why: 'a plain lookup' } }) })
+  assert.equal(await c.a.ask('WR points against M. Zurek'), 0)
+  assert.deepEqual(c.kinds(), ['analyst', 'calculator', 'checker'])
+  assert.equal(c.a.state.words, null)
 })

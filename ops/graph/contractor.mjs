@@ -58,7 +58,9 @@
 // and the glue is git. The scouts (scouts.mjs) decide for themselves what
 // to build; the contractor builds what you ask.
 //
-// Hand-run. No schedule, no secrets, nothing registered.
+// Hand-run. No schedule, no secrets, nothing registered — except what a
+// build may leave behind: a LASTING agent (agents.mjs), which runs only after
+// the commissioner installs it.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'

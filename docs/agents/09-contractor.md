@@ -235,3 +235,54 @@ first, and says what each waits on. It writes `out/contractor/review.html`.
 Merging never deploys. At most three merge per run. Everything else waits.
 The weekly schedule (`ops/com.iffl.contractor-review.plist`, Sundays 6pm) is
 not installed by default.
+
+## Lasting agents (Nov 28, 2026)
+
+A build ends in a pull request and is over. A lasting agent is the one thing
+the crew can make that keeps running: it watches something and tells the
+commissioner when it changes.
+
+```bash
+node ops/graph/contractor.mjs build "every Tuesday at 7am tell me when …"
+node ops/graph/contractor.mjs agent list
+node ops/graph/contractor.mjs agent run <id>            # one run now
+node ops/graph/contractor.mjs agent install <id>        # says what it would do
+node ops/graph/contractor.mjs agent install <id> --yes  # schedules + registers it
+node ops/graph/contractor.mjs agent remove <id> --yes   # stops it
+```
+
+**What the crew writes** — one new folder, four files, nothing else:
+
+| File | What it is |
+|---|---|
+| `ops/agents/<id>/manifest.json` | name, what it watches, when it runs, which live files it needs |
+| `ops/agents/<id>/agent.mjs` | one pure function, `run({files, last, now})`; imports nothing |
+| `ops/agents/<id>/agent.test.mjs` | its tests: one where it alerts, one where it stays quiet |
+| `ops/agents/<id>/README.md` | for the commissioner, in plain English |
+
+**What keeps it narrow** (all code, `ops/contractor/agents.mjs` and `checks.mjs`):
+
+- The crew may ADD an agent folder. It may not change an existing one, and
+  may touch nothing else under `ops/`. One agent per build.
+- `agent.mjs` is refused if it imports anything, reaches for the process,
+  the network or the clock. The seal is the real lock: it runs under
+  `sandbox-exec` with no network and no write access, started by the
+  contractor's `agent-runner.mjs`, not by itself.
+- It reads the committed league files, `definitions.md`, and only the live
+  files its manifest lists — the same four collections an answer may read.
+- Its only memory is `last`, what it returned the time before.
+- Its only output is a private report (`out/agents/<id>/report.html`) and a
+  Mac notification when it returns `alert: true` or fails.
+- No hire writes a schedule file or a script. The contractor builds the
+  launchd file from the manifest at install time: a time of day, once a day
+  at most, and it can start only `ops/contractor-agent.sh <id>`.
+
+**Installing is the commissioner's act.** `install --yes` refuses a folder
+that differs from `main`, does one trial run, writes
+`~/Library/LaunchAgents/com.iffl.agent-<id>.plist`, loads it, and runs the
+estate's `register_launchd_units.py --auto` so the job is a registered unit.
+Then commit and push `agent-control-center` and run its `scripts/rudy.command`.
+
+A pull request that adds an agent touches `ops/`, so the review queue never
+merges it by itself.
+

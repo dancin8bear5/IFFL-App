@@ -200,3 +200,19 @@ Enforced by `ops/contractor/checks.mjs`, not by the briefs.
 
 `ops/graph/contractor.test.mjs` — a fake crew and a fake checkout, no Claude,
 no git. Runs in CI with the other `ops/graph` tests.
+
+## What the crew learns, and from whom (Nov 28, 2026)
+
+No model is retrained. Learning is text put into the next hire's brief by
+`ops/contractor/learn.mjs`, and each line comes from one of two places.
+
+| What is learned | Where it comes from | Who is told | Kept in |
+|---|---|---|---|
+| A league term's meaning | The commissioner's ruling | Everyone | `ops/contractor/definitions.md` (git) |
+| How a kind of question is answered | Answers he put on the key | The analyst | `out/contractor/answers/key.json` |
+| A mistake not to repeat | A code check, or the checker, on two different questions | New hires in that job | `out/contractor/answers/lessons.json` |
+| What kind of build is wanted | Pull requests he merged or closed | The architect | GitHub |
+
+- `lessons` prints what each job is told today and how many questions each line came from.
+- `rulings` lists questions stopped on him, each with the ruling the analyst drafted. A draft is a suggestion; nothing is computed from it.
+- A hire's opinion of its own work is never a source. Approved methods are withheld during `exam --full`.

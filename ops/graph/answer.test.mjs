@@ -644,3 +644,67 @@ test('signed out part-way through stops at once and says how to sign in, without
   assert.deepEqual(c.kinds(), ['analyst', 'calculator'])
   assert.match(c.said.at(-1), /signed out on this Mac part-way through — run `claude auth login`/)
 })
+
+// ── learning ───────────────────────────────────────────────────
+import { addLessons, standing, lessonKey, prHistoryText, examplesNote } from '../contractor/learn.mjs'
+
+test('the same mistake with different names and numbers is one lesson; it stands only after two different questions', () => {
+  assert.equal(lessonKey('calc.mjs may import only node:fs — it imports node:url'), lessonKey('calc.mjs may import only node:fs — it imports node:os'))
+  let log = addLessons([], { answer: 'a1', role: 'calculator', source: 'code', problems: ['it imports `node:url`', 'the session did not finish: timeout'], at: 't' })
+  assert.equal(log.length, 1) // a dead session is nobody's mistake
+  log = addLessons(log, { answer: 'a1', role: 'calculator', source: 'code', problems: ['it imports `node:os`'], at: 't' })
+  assert.deepEqual(standing(log, 'calculator'), []) // twice in ONE answer is one question
+  log = addLessons(log, { answer: 'a2', role: 'calculator', source: 'code', problems: ['it imports `node:path2`'], at: 't' })
+  assert.equal(standing(log, 'calculator')[0].times, 2)
+  assert.deepEqual(standing(log, 'writer'), [])
+  assert.deepEqual(standing('nonsense', 'calculator'), [])
+})
+
+test('a mistake rejected on two earlier questions is in the next hire\'s brief, and not before', async () => {
+  const bad = { calculator: (n, call, desk) => { desk.write(call.cwd, 'calc.mjs', call.prompt.includes('REJECTED') ? CALC : "import x from 'node:url'\n"); return { done: true, summary: 's' } } }
+  const c = crew(bad)
+  await c.a.ask('first question')
+  assert.ok(!c.calls.filter((x) => x.kind === 'calculator')[0].prompt.includes('Mistakes earlier hires'))
+  c.a.now = () => new Date('2026-11-27T16:04:00Z')
+  await c.a.ask('second question')
+  assert.ok(!c.calls.filter((x) => x.kind === 'calculator')[2].prompt.includes('Mistakes earlier hires'))
+  c.a.now = () => new Date('2026-11-27T17:04:00Z')
+  await c.a.ask('third question')
+  const brief = c.calls.filter((x) => x.kind === 'calculator')[4].prompt
+  assert.match(brief, /Mistakes earlier hires in your job made/)
+  assert.match(brief, /2 questions/)
+  assert.ok(!c.calls.find((x) => x.kind === 'writer').prompt.includes('Mistakes earlier hires'))
+})
+
+test('the analyst is shown approved methods from the key — but never during an exam', async () => {
+  const c = crew()
+  await c.a.ask('WR points against M. Zurek')
+  const first = c.a.state.id
+  c.a.key('add', first)
+  c.a.now = () => new Date('2026-11-27T16:04:00Z')
+  await c.a.ask('RB points against M. Zurek')
+  const briefs = c.calls.filter((x) => x.kind === 'analyst').map((x) => x.prompt)
+  assert.ok(!briefs[0].includes('has APPROVED'))
+  assert.match(briefs[1], /Methods the commissioner has APPROVED/)
+  assert.match(briefs[1], /Add up started WR points/)
+  c.a.now = () => new Date('2026-11-27T17:04:00Z')
+  await c.a.examFull('1')
+  assert.ok(!c.calls.filter((x) => x.kind === 'analyst')[2].prompt.includes('has APPROVED'))
+  assert.equal(examplesNote([]), '')
+})
+
+test('a question stopped on a ruling keeps the analyst\'s draft, shows it, and lists it', async () => {
+  const c = crew({ analyst: () => ({ answerable: false, ask: ['Does a bye week count as a game?'], drafts: ['A bye week is not a game.'] }) })
+  assert.equal(await c.a.ask('points per game'), 1)
+  assert.match(c.desk.read(c.a.state.folder, 'report.html'), /Draft ruling, yours to accept or change:<\/span> A bye week is not a game\./)
+  c.said.length = 0
+  assert.equal(c.a.rulings(), 0)
+  assert.match(c.said.join('\n'), /Does a bye week count[\s\S]*Draft ruling: A bye week is not a game\./)
+})
+
+test('the architect is told which earlier pull requests were merged and which were closed', () => {
+  const t = prHistoryText([{ title: 'Dashboard: three sections', state: 'MERGED' }, { title: 'Add a ticker', state: 'CLOSED' }, { title: 'Open one', state: 'OPEN' }])
+  assert.match(t, /MERGED[\s\S]*Dashboard: three sections[\s\S]*CLOSED WITHOUT MERGING[\s\S]*Add a ticker/)
+  assert.ok(!t.includes('Open one'))
+  assert.equal(prHistoryText([]), '')
+})

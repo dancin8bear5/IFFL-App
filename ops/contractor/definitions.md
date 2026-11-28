@@ -34,11 +34,33 @@ that changes the answer is not yours to define: the analyst stops and asks.
 - Show plain points per dollar beside it, but do not rank by it.
 
 ## Analyze a trade
+A trade is judged TWICE — for this year and for next year (ruled Nov 28,
+2026). One team may be buying points now while the other is buying picks
+and cheap keepers for next season; a single verdict hides that. Report the
+two parts separately, in this order, and never add them into one score.
+
+**This year — who got points now**
 - **Points:** what each side's players scored since the trade date, counting
   only the weeks they were started. Bench points are shown separately.
-- **Cap:** how each team's committed dollars changed, this season and next.
-- **Picks:** listed with round, and slot if known. No point value until used.
-- **Verdict:** one paragraph, after the numbers.
+- **Who they are:** each player's season to date — points, games, and
+  points per game — so one week since the trade is not the whole picture.
+  Say which week it runs through.
+- **Cap:** how each team's committed dollars changed this season.
+
+**Next year — who is set up better**
+- **Keepers:** for every player in the trade, next year's keeper price (the
+  rule under Money) beside his points per game this season, and his keeper
+  value at THAT price (the Keeper value rule, with next year's price in
+  place of this year's). A player who would be dropped rather than kept
+  is listed as such, not valued.
+- **Picks:** listed with round, and slot if known, and who holds each now.
+  No point value until used.
+- **Cap:** each team's committed dollars next year if every traded player
+  is kept.
+
+**Verdict:** two short paragraphs after the numbers — who came out ahead
+this year, and who is better set for next year. They may be different
+teams; say so plainly. Do not name one overall winner.
 - TMR rankings are not used.
 
 ## Scores against a team, by position
@@ -52,7 +74,26 @@ that changes the answer is not yours to define: the analyst stops and asks.
 ## What the data can and cannot say
 - `players.json` is TODAY'S rosters and prices. A player kept in August and
   dropped since is not on it — say so when it matters.
+- Trades: the two CSVs in `data/` are the COMPLETE record (2022 on), one
+  row per asset. `trades.json` is the app's copy — 2025 and 2026 only — and
+  adds each player's `id`. Count trades from the CSVs; use `trades.json` to
+  find the players.
+- Which way a trade went: in the CSV an asset moved FROM `from_team` TO
+  `to_team`. In `trades.json`, `assetsFromProposer` is what the proposing
+  team GAVE UP (it went to the receiving team), and `assetsFromReceiver`
+  went the other way. Say who GOT each asset, and check it against where
+  the player is in `players.json` today.
+- `picks.json` is the rookie picks the app tracks (this season's and next
+  year's), with who holds each now and who it came from.
+- `weekly-scores.json` is every team's score by week, all seasons. It has
+  team totals only — player lines are in the history CSV.
 - The history CSV has every lineup and score by week (`PlayerWeek`,
   `TeamWeek`), and drafts through 2025. It has no 2026 draft rows.
+  **It DOES hold the season in progress**, whatever its file name
+  (`…2008-2025.csv`) or an older guide says: 2026 `PlayerWeek` and
+  `TeamWeek` rows are added every week. `Season` is the SECOND column
+  (`RecordType,Season,Week,…`), so a search for lines starting `2026,`
+  finds nothing. Count rows where the Season column is 2026 before saying
+  a season is missing.
 - Team names in the CSV are ESPN's; `espn-team-identity-map.json` names the
   owner for each season. Owners are how the commissioner asks.

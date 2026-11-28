@@ -23,7 +23,7 @@
 // to it, and nothing here touches the repo — reports live in
 // out/contractor/answers/, which git ignores.
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as A from '../contractor/answer.mjs'
@@ -93,6 +93,8 @@ export function realDesk(root = ROOT) {
     files(folder) { return readdirSync(folder).filter((f) => f !== 'data') },
     read(folder, name) { return existsSync(join(folder, name)) ? readFileSync(join(folder, name), 'utf8') : '' },
     write(folder, name, text) { mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, name), text) },
+    /** Move a file the calculator should not have left out of its way — never deleted. */
+    shelve(folder, name) { mkdirSync(join(folder, 'crew/strays'), { recursive: true }); renameSync(join(folder, name), join(folder, 'crew/strays', `${Date.now()}-${name}`)) },
     /** Run calc.mjs sealed; returns what it printed. */
     run(folder) {
       const real = execFileSync('/bin/pwd', ['-P'], { cwd: folder, encoding: 'utf8' }).trim()
@@ -157,13 +159,16 @@ export class Answers {
     throw new Stop(`${name} failed its check twice: ${problems.join('; ').slice(0, 240)}`)
   }
 
-  /** The calculator's check: it wrote only calc.mjs, the text is allowed, and it runs sealed to a usable result. */
+  /** The calculator's check: only calc.mjs is left on the desk, the text is allowed, and it runs sealed to a usable result. */
   calcCheck(before) {
     const s = this.state
     return async (out) => {
       if (!out?.done) return [`it stopped without finishing: ${String(out?.notes || out?.summary || 'no reason given').slice(0, 300)}`]
+      // Scratch files it left behind are shelved, not held against it: it has no
+      // way to delete them, and a calculation that still needs one fails below.
       const extra = this.desk.files(s.folder).filter((f) => !before.has(f) && f !== 'calc.mjs')
-      if (extra.length) return [`write calc.mjs and nothing else — you also created ${extra.join(', ')}`]
+      for (const f of extra) this.desk.shelve(s.folder, f)
+      if (extra.length) this.note(`Calculator left ${extra.join(', ')} behind — moved to crew/strays`)
       const bad = A.calcProblems(this.desk.read(s.folder, 'calc.mjs'))
       if (bad.length) return bad
       let printed

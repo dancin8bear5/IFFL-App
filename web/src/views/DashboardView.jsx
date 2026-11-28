@@ -1060,9 +1060,13 @@ export default function DashboardView({ setTab }) {
         {!isInitialLoadComplete ? (
           <LoadingList count={4} />
         ) : (
-          <div className="dash-grid">
+          // Every section that used to default to the rail is hidden (see
+          // DASHBOARD_SECTIONS), so railSections is empty — the fixed-width
+          // rail track in theme.css would otherwise leave a permanent empty
+          // gutter. Drop the rail and its track rather than render nothing.
+          <div className="dash-grid" style={railSections.length ? undefined : { gridTemplateColumns: 'minmax(0, 1fr)' }}>
             <div className="dash-main">{mainSections}</div>
-            <div className="dash-rail">{railSections}</div>
+            {railSections.length > 0 && <div className="dash-rail">{railSections}</div>}
           </div>
         )}
         {overlays}

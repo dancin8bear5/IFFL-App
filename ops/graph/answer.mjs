@@ -192,6 +192,8 @@ export class Answers {
         a.cost = Math.round((a.cost + (got.cost ?? 0)) * 10000) / 10000
         problems = await check(got.out)
       } catch (e) {
+        // Signed out mid-run is nobody's failed try: a retry cannot succeed, and it is not the hire's fault.
+        if (/not logged in|please run \/login/i.test(String(e.message ?? e))) { a.status = 'stopped'; throw new Stop('Claude Code was signed out on this Mac part-way through — run `claude auth login` in Terminal, then ask again') }
         problems = [`the session did not finish: ${String(e.message ?? e).slice(0, 200)}`]
       }
       if (!problems.length) { a.status = 'passed'; this.note(`${name}: passed its check`); return got.out }

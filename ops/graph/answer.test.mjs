@@ -637,3 +637,10 @@ test('writer: false gives numbers only', async () => {
   assert.deepEqual(c.kinds(), ['analyst', 'calculator', 'checker'])
   assert.equal(c.a.state.words, null)
 })
+
+test('signed out part-way through stops at once and says how to sign in, without burning a retry', async () => {
+  const c = crew({ calculator: () => { throw new Error('claude gave no usable answer: Not logged in · Please run /login') } })
+  assert.equal(await c.a.ask('WR points against M. Zurek'), 1)
+  assert.deepEqual(c.kinds(), ['analyst', 'calculator'])
+  assert.match(c.said.at(-1), /signed out on this Mac part-way through — run `claude auth login`/)
+})

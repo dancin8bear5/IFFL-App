@@ -353,6 +353,32 @@ cd ~/claude-agents/iffl-web-app && git pull --no-rebase origin claude/insanity-l
     - A pull request that adds one touches `ops/`, so it never merges itself.
       `ops/graph/agents.test.mjs` holds every agent folder to the rules and
       runs its tests in CI.
+  - **Self-improvement — `improve`** (Nov 28, 2026). The crew may propose
+    changes to the contractor itself, inside the commissioner's three rules:
+    always a draft, never its own checks or tests, the answer key must pass.
+    `contractor.mjs improve "what should be better"`, or `improve --lessons`
+    (code writes the request from mistakes logged on two or more questions).
+    - **It can change two files, and only words:** `ops/contractor/briefs.mjs`
+      (what a build crew is told) and `ops/contractor/answer-briefs.mjs` (what
+      an answer crew is told — split out of `answer.mjs` for exactly this, so
+      the briefs sit apart from the checks, the data allowlist and the seal).
+      Nothing else under `ops/`: not `checks.mjs`, `answer.mjs`, `agents.mjs`,
+      `review.mjs`, `learn.mjs`, `definitions.md`, or any test.
+    - **Only `improve` opens them.** An ordinary `build` whose architect plans
+      a trade in the `self` area is refused, and an `improve` build may plan
+      nothing but `self` and `docs`.
+    - A brief is a template string, so a line the crew ADDS that imports,
+      starts a process, evals or writes is refused (`selfProblems`). That is
+      a first look; the lock is that he reads it.
+    - **The exam, before any pull request.** Every approved calculation is
+      re-run; and when the answer crew's briefs changed, approved answer 1
+      (`--exam <n>` picks another) is asked again by a real crew briefed with
+      the CHANGED words, and every headline number must come back. A failed
+      exam stops the build; `improve` again re-sits the exam, not the crew.
+    - **Always a DRAFT**, marked as the crew's work on itself. Its inspection
+      is recorded as not passed and it touches `ops/`, so the review queue
+      can never merge it. Existing tests pin some brief phrases; the crew
+      cannot edit a test, so a change that breaks one fails.
   - **The answer key** (Nov 28, 2026). `key add <id>` approves an answer;
     `exam` re-runs every approved calculation on the data it was approved
     on and names any number that moved — no hires, run it after touching

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Answers, answerForBuild, realDesk, sealProfile } from './answer.mjs'
 const HERE = dirname(fileURLToPath(import.meta.url))
-import { calcProblems, checkerProblems, knownNumbers, methodProblems, LIVE, reportHtml, resultProblems, trimLive, trimPlayer, wordProblems } from '../contractor/answer.mjs'
+import { calcProblems, chartsHtml, checkerProblems, encodeFields, factChanges, knownNumbers, methodProblems, LIVE, reportHtml, resultProblems, shareProblems, sharePost, trimLive, trimPlayer, wordProblems } from '../contractor/answer.mjs'
 
 // No Claude, no database, no sandbox: a fake crew and a fake desk. What is
 // under test is the rule the mode exists for — code computes every number.
@@ -26,6 +26,10 @@ function fakeDesk(over = {}) {
     shelve(folder, name) { d.disk[`${folder}/crew/strays/${name}`] = d.disk[`${folder}/${name}`]; delete d.disk[`${folder}/${name}`] },
     run() { d.runs += 1; return typeof d.printed === 'function' ? d.printed(d.runs) : d.printed },
     show(p) { d.shown.push(p) },
+    list(dir) { return [...new Set(Object.keys(d.disk).filter((k) => k.startsWith(`${dir}/`) && k.endsWith('/state.json')).map((k) => k.slice(dir.length + 1).split('/')[0]))].sort((x, y) => x.slice(-13).localeCompare(y.slice(-13))) },
+    posted: {},
+    async post(path, doc) { d.posted[path] = doc },
+    async exists(path) { return path in d.posted },
     ...over,
   }
   return d
@@ -266,4 +270,152 @@ try { readdirSync(${JSON.stringify(process.env.HOME)}); l = 'LISTED' } catch {}
 console.log(JSON.stringify({ r, l }))`)
     assert.deepEqual(JSON.parse(realDesk().run(folder)), { r: 'blocked', l: 'blocked' })
   } finally { rmSync(folder, { recursive: true, force: true }) }
+})
+
+// ── charts ─────────────────────────────────────────────────────
+
+const CHARTED = { ...RESULT, charts: [{ title: 'WR points by week', type: 'line', table: 'By week', label: 'Week', value: 'WR points' }] }
+
+test('a chart is only the name of a table and two of its columns — it cannot carry a number of its own', () => {
+  assert.deepEqual(resultProblems(CHARTED), [])
+  const bad = (c) => resultProblems({ ...RESULT, charts: [c] })
+  assert.match(bad({ title: 'x', type: 'pie', table: 'By week', label: 'Week', value: 'WR points' })[0], /type must be one of bar, line/)
+  assert.match(bad({ title: 'x', type: 'bar', table: 'Not a table', label: 'Week', value: 'WR points' })[0], /exact title of one of your tables/)
+  assert.match(bad({ title: 'x', type: 'bar', table: 'By week', label: 'Week', value: 'Nope' })[0], /exact title/)
+  assert.match(resultProblems({ ...RESULT, tables: [{ title: 'By week', columns: ['Week', 'Who'], rows: [[1, 'a'], [2, 'b']] }], charts: [{ title: 'x', type: 'bar', table: 'By week', label: 'Week', value: 'Who' }] })[0], /not a number in every row/)
+  assert.match(resultProblems({ ...RESULT, charts: Array.from({ length: 5 }, () => CHARTED.charts[0]) })[0], /4 at most/)
+})
+
+test('the report draws the chart from the table, with every value it shows taken from a row', () => {
+  const line = chartsHtml(CHARTED)
+  assert.match(line, /<figure class="chart"><figcaption>WR points by week<\/figcaption><svg/)
+  assert.match(line, /<title>1: 44\.10<\/title>/)
+  const bar = chartsHtml({ tables: [{ title: 'T', columns: ['Player', 'Value'], rows: [['A <b>', 5.8], ['B', -1.36], ...Array.from({ length: 20 }, (_, i) => [`P${i}`, 1])] }], charts: [{ title: 'Value', type: 'bar', table: 'T', label: 'Player', value: 'Value' }] })
+  assert.match(bar, /A &lt;b&gt;/) // a name is text, never markup
+  assert.match(bar, /class="neg"/)
+  assert.equal((bar.match(/class="bar"/g) ?? []).length, 15)
+  assert.match(bar, /First 15 of 22 rows/)
+  assert.equal(chartsHtml(RESULT), '')
+})
+
+// ── follow-ups ─────────────────────────────────────────────────
+
+async function finished(over = {}, deskOver = {}) {
+  const c = crew(over, deskOver)
+  assert.equal(await c.a.ask('how do WRs score against M. Zurek'), 0)
+  return c
+}
+
+test('a follow-up starts from the checked calculation and tells the crew what was asked before', async () => {
+  const c = await finished()
+  const first = c.a.state.id
+  c.a.now = () => new Date('2026-11-28T09:00:00Z')
+  let onDesk = null
+  const calls0 = c.calls.length
+  const hire0 = c.a.hire
+  c.a.hire = async (call) => { if (call.kind === 'calculator') onDesk = c.desk.read(call.cwd, 'calc.mjs'); return hire0(call) }
+  assert.equal(await c.a.ask('now only RBs', { after: 'last' }), 0)
+  assert.equal(onDesk, CALC) // there before the calculator wrote a line
+  const [analyst, calculator] = c.calls.slice(calls0)
+  assert.match(analyst.prompt, /FOLLOW-UP[\s\S]*how do WRs score against M\. Zurek[\s\S]*Add up started WR points/)
+  assert.match(calculator.prompt, /ALREADY in this folder as `calc\.mjs`/)
+  assert.equal(c.a.state.after.id, first)
+  assert.match(c.desk.read(c.a.state.folder, 'report.html'), /A follow-up to: how do WRs score against M\. Zurek/)
+})
+
+test('a follow-up to an answer that never finished, or does not exist, hires no one', async () => {
+  const c = crew({ analyst: () => ({ answerable: false, reason: 'undefined term' }) })
+  assert.equal(await c.a.ask('q'), 1)
+  const n = c.calls.length
+  assert.equal(await c.a.ask('and RBs?', { after: c.a.state.id }), 1)
+  assert.equal(await c.a.ask('and RBs?', { after: 'last' }), 1)
+  assert.equal(await c.a.ask('and RBs?', { after: 'no-such-answer' }), 1)
+  assert.equal(c.calls.length, n)
+})
+
+// ── refresh and the weekly list ────────────────────────────────
+
+test('a refresh re-runs the checked calculation on fresh data, hires no one, and says what moved', async () => {
+  const c = await finished()
+  const first = c.a.state.id, hires = c.calls.length
+  c.a.now = () => new Date('2026-12-01T06:00:00Z')
+  c.desk.printed = JSON.stringify({ ...RESULT, facts: [{ label: 'WR points per game against M. Zurek', value: 43.5, unit: 'pts' }, RESULT.facts[1]] })
+  assert.equal(await c.a.refresh(first), 0)
+  assert.equal(c.calls.length, hires)
+  assert.notEqual(c.a.state.id, first)
+  assert.deepEqual(c.a.state.changes, [{ label: 'WR points per game against M. Zurek', was: 41.27, now: 43.5, unit: 'pts' }])
+  assert.equal(c.a.state.words, null) // last week's words would carry last week's numbers
+  const html = c.desk.read(c.a.state.folder, 'report.html')
+  assert.match(html, /Since last time[\s\S]*41\.27[\s\S]*43\.50/)
+  assert.match(html, /No crew was hired/)
+  assert.doesNotMatch(html, /thrown away/)
+  assert.deepEqual(factChanges(RESULT, RESULT), [])
+})
+
+test('a refresh whose calculation no longer runs stops and says so', async () => {
+  const c = await finished()
+  c.a.now = () => new Date('2026-12-01T06:00:00Z')
+  c.desk.printed = () => { throw Object.assign(new Error('x'), { stderr: 'TypeError: row is undefined' }) }
+  assert.equal(await c.a.refresh('last'), 1)
+  assert.equal(c.a.state.status, 'stopped')
+  assert.match(c.said.at(-1), /no longer runs on today.s data.*row is undefined/)
+})
+
+test('the weekly list: add once, run refreshes each and remembers the newest run, a stopped one keeps its place', async () => {
+  const c = await finished()
+  const first = c.a.state.id
+  assert.equal(c.a.repeat('add', first), 0)
+  assert.equal(c.a.repeat('add', first), 0)
+  assert.equal(c.a.repeats().length, 1)
+  c.a.now = () => new Date('2026-12-01T06:00:00Z')
+  const run = await c.a.repeatRun()
+  assert.equal(run.done.length, 1)
+  assert.notEqual(c.a.repeats()[0].id, first)
+  const second = c.a.repeats()[0].id
+  c.a.now = () => new Date('2026-12-08T06:00:00Z')
+  c.desk.printed = 'not json'
+  const bad = await c.a.repeatRun()
+  assert.equal(bad.stopped.length, 1)
+  assert.equal(c.a.repeats()[0].id, second)
+  assert.equal(c.a.repeat('remove', '1'), 0)
+  assert.deepEqual(c.a.repeats(), [])
+  assert.deepEqual(await c.a.repeatRun(), { done: [], stopped: [] })
+})
+
+// ── sharing ────────────────────────────────────────────────────
+
+test('share shows the post and writes nothing until told yes; then it posts once', async () => {
+  const c = await finished()
+  const id = c.a.state.id
+  assert.equal(await c.a.share(id), 0)
+  assert.deepEqual(c.desk.posted, {})
+  assert.ok(c.said.some((l) => l.includes(WORDS.headline)))
+  assert.match(c.said.at(-1), /WHOLE LEAGUE[\s\S]*Nothing was posted[\s\S]*--yes/)
+  assert.equal(await c.a.share(id, { yes: true }), 0)
+  const post = c.desk.posted[`leagueFeed/answer-${id}`]
+  assert.equal(post.title, WORDS.headline)
+  assert.equal(post.hidden, false) // the members' query filters on it
+  assert.equal(post.type, 'answer')
+  assert.equal(await c.a.share(id, { yes: true }), 1) // never overwrites a post he may have edited
+})
+
+test('an answer the checker doubts, or one with no write-up, is never shared', async () => {
+  const doubted = await finished({ checker: () => ({ pass: false, problems: ['wrong denominator'] }) })
+  assert.equal(await doubted.a.share('last', { yes: true }), 1)
+  assert.deepEqual(doubted.desk.posted, {})
+  const c = await finished()
+  c.a.now = () => new Date('2026-12-01T06:00:00Z')
+  await c.a.refresh('last')
+  assert.match(shareProblems(c.a.state)[0], /no write-up/)
+  assert.equal(await c.a.share(c.a.state.id, { yes: true }), 1)
+  assert.deepEqual(c.desk.posted, {})
+})
+
+test("a feed post is written in Firestore's own shapes, dates as timestamps", () => {
+  const f = encodeFields(sharePost({ id: 'a1', question: 'q', words: { headline: 'H', paragraphs: ['one', 'two'], caveats: ['through week 11'] }, plan: { title: 'T' } }, '2026-11-28T10:00:00.000Z'))
+  assert.deepEqual(f.publishedAt, { timestampValue: '2026-11-28T10:00:00.000Z' })
+  assert.deepEqual(f.hidden, { booleanValue: false })
+  assert.deepEqual(f.week, { nullValue: null })
+  assert.equal(f.body.stringValue, 'one\n\ntwo\n\nWorth knowing: through week 11')
+  assert.deepEqual(f.facts.mapValue.fields.answerId, { stringValue: 'a1' })
 })

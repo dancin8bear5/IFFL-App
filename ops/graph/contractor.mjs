@@ -7,6 +7,10 @@
 //   node ops/graph/contractor.mjs build --no-pr "…"               build, but stop before the pull request
 //   node ops/graph/contractor.mjs status
 //   node ops/graph/contractor.mjs ask "a question about the league"  a private report, no site change (answer.mjs)
+//   node ops/graph/contractor.mjs ask --after <id|last> "…"       a follow-up: changes the checked calculation, does not start over
+//   node ops/graph/contractor.mjs refresh <id|last>               the same calculation on fresh data — no hires
+//   node ops/graph/contractor.mjs repeat add|list|remove|run      answers refreshed after every week's scores
+//   node ops/graph/contractor.mjs share <id|last> [--yes]         preview / publish an answer on the League Feed
 //   node ops/graph/contractor.mjs build --answer <id>             put that answer on the site, as a pull request
 //   node ops/graph/contractor.mjs reset                           shelve the current build (nothing is deleted)
 //
@@ -485,8 +489,8 @@ function notify(text) {
 
 async function main(argv) {
   const [cmd, ...rest] = argv
-  if (!['build', 'plan', 'status', 'reset', 'ask'].includes(cmd)) {
-    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 11).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
+  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share'].includes(cmd)) {
+    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 15).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
     return 2
   }
   const c = new Contractor({ dir: join(ROOT, 'out/contractor'), app: readFileSync(join(ROOT, 'ops/scouts/prompts/_shared.md'), 'utf8').trim() })
@@ -495,9 +499,20 @@ async function main(argv) {
   const answers = join(ROOT, 'out/contractor/answers')
   if (cmd === 'ask') {
     const a = new Answers({ dir: answers, hire: hireClaude })
-    const code = await a.ask(rest.join(' ').trim())
+    const at = rest.indexOf('--after')
+    const code = await a.ask(rest.filter((x, i) => i !== at && (at < 0 || i !== at + 1)).join(' ').trim(), { after: at >= 0 ? rest[at + 1] : null })
     if (a.state) notify(a.state.status === 'done' ? `Answer ready: ${a.state.plan?.title}` : a.state.status === 'needs-you' ? 'The analyst needs something defined first' : `Stopped — ${a.state.log.at(-1)?.slice(10, 150)}`)
     return code
+  }
+  if (['refresh', 'repeat', 'share'].includes(cmd)) {
+    const a = new Answers({ dir: answers, hire: hireClaude })
+    if (cmd === 'refresh') return a.refresh(rest[0] || 'last')
+    if (cmd === 'share') return a.share(rest.find((x) => !x.startsWith('--')) || 'last', { yes: rest.includes('--yes') })
+    if (rest[0] !== 'run') return a.repeat(rest[0], rest[1])
+    const { done, stopped } = await a.repeatRun()
+    console.log(`[contractor] ${done.length} refreshed, ${stopped.length} stopped`)
+    if (done.length || stopped.length) notify(`${done.length} answer(s) refreshed${stopped.length ? `, ${stopped.length} stopped` : ''}`)
+    return stopped.length ? 1 : 0
   }
   let attach = null
   const from = rest.indexOf('--answer')

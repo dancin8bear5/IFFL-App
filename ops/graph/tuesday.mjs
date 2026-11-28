@@ -32,6 +32,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runGraph, levels } from './runner.mjs'
+import { Answers } from './answer.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -169,10 +170,25 @@ export function tuesdayGraph({ args = [], dryRun = false } = {}) {
       }),
     },
     {
-      id: 'digest', needs: ['commit', 'scores-check', 'feed-check'], always: true, label: 'One summary notification',
+      // The contractor's weekly list (out/contractor/answers/repeat.json): each
+      // answer's CHECKED calculation is run again on the week just scraped. No
+      // Claude is hired — a signed-out Mac at midnight cannot break it — and
+      // an empty list is the normal case.
+      id: 'answers', needs: ['scrape'], optional: true, label: "Re-run the commissioner's repeating answers on the new week",
+      run: skipIfDry(async () => {
+        const a = new Answers({ dir: join(ROOT, 'out/contractor/answers'), hire: async () => { throw new Error('a refresh hires no one') }, say: () => {} })
+        if (!a.repeats().length) return 'nothing repeats'
+        const { done, stopped } = await a.repeatRun()
+        if (stopped.length && !done.length) throw new Error(`no answer refreshed — ${stopped[0].why}`)
+        return `${done.length} answer(s) refreshed${stopped.length ? `, ${stopped.length} stopped` : ''}`
+      }),
+    },
+    {
+      id: 'digest', needs: ['commit', 'scores-check', 'feed-check', 'answers'], always: true, label: 'One summary notification',
       run: async ({ results }) => {
         const wk = results.scrape?.weeks?.join(',') || '?'
-        const line = `Week ${wk} scraped · data: ${results.commit ?? 'not pushed'} · ${results['feed-check'] ?? 'feed not confirmed'}`
+        const answers = results.answers && results.answers !== 'nothing repeats' ? ` · ${results.answers}` : ''
+        const line = `Week ${wk} scraped · data: ${results.commit ?? 'not pushed'} · ${results['feed-check'] ?? 'feed not confirmed'}${answers}`
         return line
       },
     },

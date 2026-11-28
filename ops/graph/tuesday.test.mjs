@@ -6,7 +6,7 @@ import { tuesdayGraph, classifyScrapeFailure, scrapeRetry, parseScrapeWeek, SCRA
 test('the graph is valid, and its shape is the one in the header', () => {
   const g = tuesdayGraph()
   assert.ok(validate(g))
-  assert.deepEqual(levels(g), [['preflight'], ['scrape'], ['trades', 'scores-check', 'feed-check'], ['commit'], ['digest']])
+  assert.deepEqual(levels(g), [['preflight'], ['scrape'], ['trades', 'scores-check', 'feed-check', 'answers'], ['commit'], ['digest']])
 })
 
 test('only preflight and scrape can fail the run — the scores are safe after that', () => {

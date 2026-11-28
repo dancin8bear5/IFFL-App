@@ -109,6 +109,21 @@ export function realDesk(root = ROOT) {
       return execFileSync('/usr/bin/sandbox-exec', ['-p', sealProfile(real), process.execPath, 'calc.mjs'], { cwd: real, encoding: 'utf8', timeout: 90 * 1000, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: '/usr/bin:/bin' } })
     },
     show(path) { try { execFileSync('/usr/bin/open', [path], { stdio: 'ignore' }) } catch { /* the path is printed anyway */ } },
+    /** Every answer folder's name, oldest first (the name ends in its date and time). */
+    list(dir) { return existsSync(dir) ? readdirSync(dir).filter((f) => existsSync(join(dir, f, 'state.json'))).sort((a, b) => a.slice(-13).localeCompare(b.slice(-13))) : [] },
+    /** The ONE write this mode ever makes to the live database: a League Feed post, on `share --yes`. */
+    async post(path, doc) {
+      const token = execFileSync('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+      const res = await fetch(`${FS_BASE}/${path}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: A.encodeFields(doc) }) })
+      if (!res.ok) throw new Error(`Firestore answered ${res.status} writing ${path}`)
+    },
+    async exists(path) {
+      const token = execFileSync('gcloud', ['auth', 'print-access-token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+      const res = await fetch(`${FS_BASE}/${path}`, { headers: { Authorization: `Bearer ${token}` } })
+      if (res.status === 404) return false
+      if (!res.ok) throw new Error(`Firestore answered ${res.status} reading ${path}`)
+      return true
+    },
   }
 }
 
@@ -196,28 +211,50 @@ export class Answers {
     const before = new Set([...this.desk.files(s.folder), 'result.json'])
     const out = await this.work('calculator', 'Calculator', {
       kind: 'calculator', schema: A.SCHEMAS.calc,
-      brief: (extra) => A.calculator({ question: s.question, plan: s.plan, snapshot: s.snapshot, note: [note, extra].filter(Boolean).join('\n\n') }),
+      brief: (extra) => A.calculator({ question: s.question, plan: s.plan, snapshot: s.snapshot, after: s.after ?? null, note: [note, extra].filter(Boolean).join('\n\n') }),
       check: this.calcCheck(before),
     })
     s.calcSummary = out.summary ?? ''
   }
 
-  async ask(question) {
+  /** A finished answer's saved state, by id or `last`. Throws Stop with a plain reason. */
+  load(id) {
+    const all = this.desk.list(this.dir)
+    const read = (x) => { try { return JSON.parse(this.desk.read(join(this.dir, x), 'state.json')) } catch { return null } }
+    const pick = id === 'last' ? [...all].reverse().find((x) => read(x)?.status === 'done') : id
+    if (!pick) throw new Stop('there is no finished answer yet')
+    const st = read(pick)
+    if (!st) throw new Stop(`there is no answer called ${pick}`)
+    if (st.status !== 'done') throw new Stop(`the answer ${pick} never finished (${st.status})`)
+    return st
+  }
+
+  /** @param after  the id of a finished answer this question follows up on, or `last` */
+  async ask(question, { after = null } = {}) {
     if (!question) { this.say('[contractor] ask what? — ask "your question"'); return 2 }
+    let parent = null
+    if (after) {
+      try { parent = this.load(after) } catch (e) { this.say(`[contractor] ${e.message}`); return 1 }
+    }
     const at = this.now().toISOString().replace(/[-:]/g, '').slice(0, 13).replace('T', '-')
     const id = `${slug(question)}-${at}`
-    const s = this.state = { id, question, status: 'asking', folder: join(this.dir, id), agents: [], log: [], snapshot: null, plan: null, result: null, words: null, openProblems: null }
+    const s = this.state = { id, question, status: 'asking', folder: join(this.dir, id), agents: [], log: [], snapshot: null, plan: null, result: null, words: null, openProblems: null, ...(parent ? { after: { id: parent.id, question: parent.question, title: parent.plan?.title ?? '', method: parent.plan?.method ?? '' } } : {}) }
     const report = join(s.folder, 'report.html')
     try {
       await this.desk.preflight()
       const snap = await this.desk.open(s.folder)
       s.snapshot = snap.missing ? null : snap
       this.note(`Contractor started. You asked: ${question}`)
+      if (parent) {
+        // The earlier, checked calculation goes on the desk: a follow-up changes it rather than starting over.
+        this.desk.write(s.folder, 'calc.mjs', this.desk.read(join(this.dir, parent.id), 'calc.mjs'))
+        this.note(`A follow-up to: ${parent.question}`)
+      }
       this.note(snap.missing ? `The live database could NOT be read (${snap.missing}) — answering from the league files alone` : `Read the live database: ${snap.count} players${snap.files ? `, ${snap.files['trades.json']} finished trades, ${snap.files['picks.json']} picks, ${snap.files['weekly-scores.json']} seasons of scores` : ''}`)
 
       s.plan = await this.work('analyst', 'Analyst', {
         kind: 'analyst', schema: A.SCHEMAS.method,
-        brief: (extra) => A.analyst({ question, snapshot: s.snapshot, note: extra }),
+        brief: (extra) => A.analyst({ question, snapshot: s.snapshot, after: s.after ?? null, note: extra }),
         check: (out) => A.methodProblems(out),
       })
       if (!s.plan.answerable) {
@@ -248,7 +285,7 @@ export class Answers {
         s.words = await this.work('writer', 'Writer', {
           kind: 'writer', schema: A.SCHEMAS.words,
           brief: (extra) => A.writer({ question, plan: s.plan, result: s.result, note: extra }),
-          check: (out) => A.wordProblems(out, s.result, question),
+          check: (out) => A.wordProblems(out, s.result, [question, s.after?.question].filter(Boolean).join(' ')),
         })
       } catch (e) {
         if (!(e instanceof Stop)) throw e
@@ -265,6 +302,105 @@ export class Answers {
       try { this.note(`STOPPED: ${e.message}`) } catch { this.say(`[contractor] STOPPED: ${e.message}`) }
       return 1
     }
+  }
+  /**
+   * Run a finished answer's calculation again on fresh data. No hire: the
+   * calculation was checked once, and a new week of scores does not change
+   * what it does — only what it prints. The earlier write-up is not reused
+   * (its numbers are last week's), so a refresh is numbers, charts and what moved.
+   */
+  async refresh(from) {
+    let parent
+    try { parent = this.load(from) } catch (e) { this.say(`[contractor] ${e.message}`); return 1 }
+    const at = this.now().toISOString().replace(/[-:]/g, '').slice(0, 13).replace('T', '-')
+    const id = `${slug(parent.question)}-${at}`
+    const s = this.state = { id, question: parent.question, status: 'asking', folder: join(this.dir, id), agents: [], log: [], snapshot: null, plan: parent.plan, result: null, words: null, openProblems: parent.openProblems ?? [], caveats: parent.caveats ?? [], calcSummary: parent.calcSummary ?? '', refreshedFrom: parent.id, refreshedAt: this.now().toISOString(), checkedIn: parent.checkedIn ?? parent.id, changes: [] }
+    try {
+      const snap = await this.desk.open(s.folder)
+      s.snapshot = snap.missing ? null : snap
+      this.note(`Refreshing: ${parent.question}`)
+      if (snap.missing) throw new Stop(`the live database could not be read (${snap.missing})`)
+      const src = this.desk.read(join(this.dir, parent.id), 'calc.mjs')
+      const bad = A.calcProblems(src)
+      if (bad.length) throw new Stop(bad.join('; '))
+      this.desk.write(s.folder, 'calc.mjs', src)
+      let result
+      try { result = JSON.parse(await this.desk.run(s.folder)) } catch (e) { throw new Stop(`the calculation no longer runs on today's data: ${String(e.stderr || e.message || e).trim().split('\n').slice(-3).join(' ').slice(0, 240)}`) }
+      const wrong = A.resultProblems(result)
+      if (wrong.length) throw new Stop(`the calculation's output is no longer usable: ${wrong.join('; ').slice(0, 240)}`)
+      s.result = result
+      s.changes = A.factChanges(parent.result, result)
+      this.desk.write(s.folder, 'result.json', JSON.stringify(result, null, 2))
+      s.status = 'done'
+      this.note(`Done — ${s.changes.length} headline number(s) moved. Report: ${join(s.folder, 'report.html')}`)
+      return 0
+    } catch (e) {
+      if (!(e instanceof Stop)) e.message = `something broke — ${e.message}`
+      s.status = 'stopped'
+      try { this.note(`STOPPED: ${e.message}`) } catch { this.say(`[contractor] STOPPED: ${e.message}`) }
+      return 1
+    }
+  }
+
+  // ── the weekly list ──────────────────────────────────────────
+  // out/contractor/answers/repeat.json — [{ id, question }]. `id` is always
+  // the NEWEST run, so next week's "since last time" compares with this week's.
+  repeats() { try { const l = JSON.parse(this.desk.read(this.dir, 'repeat.json')); return Array.isArray(l) ? l : [] } catch { return [] } }
+
+  repeat(verb, id) {
+    const list = this.repeats()
+    if (verb === 'list' || !verb) {
+      this.say(list.length ? list.map((r, i) => `${i + 1}. ${r.question}\n     ${r.id}`).join('\n') : '[contractor] nothing repeats yet — repeat add <answer id>')
+      return 0
+    }
+    if (verb === 'add') {
+      let st
+      try { st = this.load(id || 'last') } catch (e) { this.say(`[contractor] ${e.message}`); return 1 }
+      if (list.some((r) => r.question === st.question)) { this.say('[contractor] that question already repeats'); return 0 }
+      this.desk.write(this.dir, 'repeat.json', JSON.stringify([...list, { id: st.id, question: st.question }], null, 2))
+      this.say(`[contractor] will re-run after every week's scores: ${st.question}`)
+      return 0
+    }
+    if (verb === 'remove') {
+      const n = Number(id)
+      const keep = list.filter((r, i) => r.id !== id && i + 1 !== n)
+      if (keep.length === list.length) { this.say('[contractor] nothing on the list matches that — repeat list'); return 1 }
+      this.desk.write(this.dir, 'repeat.json', JSON.stringify(keep, null, 2))
+      this.say('[contractor] removed')
+      return 0
+    }
+    this.say('[contractor] repeat list | repeat add <answer id> | repeat remove <number or id> | repeat run')
+    return 2
+  }
+
+  /** Refresh everything on the list. One that stops does not stop the rest; it keeps last week's id and is tried again next time. */
+  async repeatRun() {
+    const list = this.repeats()
+    const done = [], stopped = []
+    for (const r of list) {
+      const code = await this.refresh(r.id)
+      if (code === 0) { r.id = this.state.id; done.push({ question: r.question, id: r.id, moved: this.state.changes.length }) } else stopped.push({ question: r.question, why: this.state?.log.at(-1)?.slice(10) ?? 'unknown' })
+    }
+    if (list.length) this.desk.write(this.dir, 'repeat.json', JSON.stringify(list, null, 2))
+    return { done, stopped }
+  }
+
+  /** Show an answer as the League Feed post it would become; with `yes`, publish it. The only write to the live database. */
+  async share(id, { yes = false } = {}) {
+    let st
+    try { st = this.load(id || 'last') } catch (e) { this.say(`[contractor] ${e.message}`); return 1 }
+    const problems = A.shareProblems(st)
+    if (problems.length) { this.say(`[contractor] not shared: ${problems.join('; ')}`); return 1 }
+    const post = A.sharePost(st, this.now().toISOString())
+    const path = `leagueFeed/answer-${st.id}`
+    this.say(`\n  ${post.title}\n\n${post.body.split('\n').map((l) => `  ${l}`).join('\n')}\n`)
+    if (!yes) { this.say(`[contractor] that is what the WHOLE LEAGUE would see on the Dashboard. Nothing was posted. To post it:\n  node ops/graph/contractor.mjs share ${st.id} --yes`); return 0 }
+    try {
+      if (await this.desk.exists(path)) { this.say('[contractor] that answer is already on the League Feed — edit or pull it in Admin → Notes → League Feed'); return 1 }
+      await this.desk.post(path, post)
+    } catch (e) { this.say(`[contractor] NOT posted — ${e.message}`); return 1 }
+    this.say(`[contractor] posted to the League Feed as ${path}. Edit or pull it in Admin → Notes → League Feed.`)
+    return 0
   }
 }
 

@@ -11,6 +11,7 @@
 //   node ops/graph/contractor.mjs ask --twice "…"                  two calculators work alone; the results are compared
 //   node ops/graph/contractor.mjs refresh <id|last>               the same calculation on fresh data — no hires
 //   node ops/graph/contractor.mjs repeat add|list|remove|run      answers refreshed after every week's scores
+//   node ops/graph/contractor.mjs review [--merge]                every open pull request, what waits for you; --merge lets low-risk ones merge
 //   node ops/graph/contractor.mjs rulings                         questions stopped on you, with a drafted ruling each
 //   node ops/graph/contractor.mjs lessons                         what each hire is now told, and where it came from
 //   node ops/graph/contractor.mjs key add|list|remove             the answer key: answers you approved
@@ -66,6 +67,7 @@ import { parseGitDiff } from '../scouts/policy.mjs'
 import { AREAS, MAX_HIRES, blueprintProblems, diffProblems, finalTests, flags, planProblems, reportProblems, slug } from '../contractor/checks.mjs'
 import * as briefs from '../contractor/briefs.mjs'
 import { prHistoryText } from '../contractor/learn.mjs'
+import { review, recordInspected } from './review.mjs'
 import { treeHtml } from '../contractor/tree.mjs'
 import { Answers, answerForBuild, realDesk } from './answer.mjs'
 
@@ -166,6 +168,8 @@ export function gitRepo(root = ROOT) {
     },
     pr(wt, { title, body, draft }) {
       git(wt.path, 'push', '-q', '-u', 'origin', wt.branch)
+      // What the review queue trusts later: the inspector judged exactly this commit.
+      try { recordInspected(root, { branch: wt.branch, sha: git(wt.path, 'rev-parse', 'HEAD'), passed: !draft, at: new Date().toISOString() }) } catch { /* the pull request still opens; it just cannot merge itself */ }
       const url = run('gh', ['pr', 'create', '--base', 'main', '--head', wt.branch, '--title', title, '--body', body, '--label', 'contractor', ...(draft ? ['--draft'] : [])], wt.path).split('\n').at(-1)
       try { git(root, 'worktree', 'remove', '--force', wt.path) } catch { /* left in out/contractor-work to look at */ }
       return url
@@ -507,7 +511,7 @@ function notify(text) {
 
 async function main(argv) {
   const [cmd, ...rest] = argv
-  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox', 'key', 'exam', 'rulings', 'lessons'].includes(cmd)) {
+  if (!['build', 'plan', 'status', 'reset', 'ask', 'refresh', 'repeat', 'share', 'inbox', 'key', 'exam', 'rulings', 'lessons', 'review'].includes(cmd)) {
     console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'))
     return 2
   }
@@ -538,6 +542,14 @@ async function main(argv) {
       console.log(`[contractor] inbox: ${e.message}`)
       return 1
     } finally { rmSync(lock, { force: true }) }
+  }
+  if (cmd === 'review') {
+    const doMerge = rest.includes('--merge')
+    const out = await review({ root: ROOT, merge: doMerge, exam: async () => { const { passed, failed } = await new Answers({ dir: answers, hire: hireClaude, say: () => {} }).exam(); return failed.length === 0 && passed.length > 0 } })
+    console.log(`[review] ${out.file}`)
+    if (rest.includes('--scheduled')) { if (out.rows.length || out.merged.length) notify(`${out.rows.length} pull request(s) wait for you${out.merged.length ? `, ${out.merged.length} merged themselves` : ''}`) }
+    else try { execFileSync('/usr/bin/open', [out.file], { stdio: 'ignore' }) } catch { /* printed above */ }
+    return 0
   }
   if (cmd === 'rulings') return new Answers({ dir: answers, hire: hireClaude }).rulings()
   if (cmd === 'lessons') return new Answers({ dir: answers, hire: hireClaude }).lessonsList()

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.iffl.contractor-review</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/Users/jaredtaylor/claude-agents/iffl-web-app/ops/contractor-review.sh</string>
+    </array>
+    <!-- Sundays 6pm, the Mac's local time: the weekly review queue. Lists
+         every open pull request; a low risk one that passed all three tests
+         merges itself. Merging never deploys.
+         NOT installed automatically. Copy it to ~/Library/LaunchAgents,
+         `launchctl load` it, and register it as a unit
+         (agent-control-center/scripts/register_launchd_units.py, with its
+         auto flag). No double hyphen may appear in this comment. -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Weekday</key>
+        <integer>0</integer>
+        <key>Hour</key>
+        <integer>18</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>StandardOutPath</key>
+    <string>/Users/jaredtaylor/claude-agents/iffl-web-app/out/contractor-review.stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/jaredtaylor/claude-agents/iffl-web-app/out/contractor-review.stderr.log</string>
+</dict>
+</plist>

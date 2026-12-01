@@ -928,7 +928,14 @@ export default function DashboardView({ setTab }) {
   // registry. With nothing stored it returns the registry unchanged, which
   // is the case every browser is in until somebody rearranges something.
   const NODES = {
-    closed: closedNotice,
+    // HIDDEN, NOT REMOVED (Nov 28, 2026) — the commissioner asked the
+    // Dashboard to show only Standings, Team TDA and My Team; these
+    // components, their Firestore data and their Admin → Areas kill
+    // switches (if any) are unchanged; restoring a section is re-adding its
+    // line here and its entry in dashboardSections.js. Applies below to:
+    // closed, playoffs, messages, feed, rankings, odds, archive, rules,
+    // offers, history, match, trades and ledger.
+    //   closed: closedNotice,
     // REMOVED from the Dashboard (Sep 29, 2026) at the commissioner's
     // request. `LiveScoreboard`, `pollEspnScores` and the `liveScores`
     // visibility mode are all still wired — putting it back is re-adding
@@ -939,25 +946,25 @@ export default function DashboardView({ setTab }) {
     // re-adding its line here AND its entry in dashboardSections.js:
     //   power: powerChart,
     //   scoring: scoringSection,
-    playoffs: playoffSection,
-    calendar,
+    //   playoffs: playoffSection,
+    //   calendar,
     tda: tdaStrip,
-    messages: messagesSection,
+    //   messages: messagesSection,
     // Self-publishing recaps + trade write-ups. Renders nothing when empty.
-    feed: areaEnabled('feed') && <LeagueFeed onOpenArchive={() => setTab(10)} />,
-    rankings: rankingsTile,
-    odds: oddsTile,
-    archive: archiveTile,
-    rules: rulesSection,
-    offers: offerBanners,
+    //   feed: areaEnabled('feed') && <LeagueFeed onOpenArchive={() => setTab(10)} />,
+    //   rankings: rankingsTile,
+    //   odds: oddsTile,
+    //   archive: archiveTile,
+    //   rules: rulesSection,
+    //   offers: offerBanners,
     // HIDDEN, NOT REMOVED (Sep 26, 2026). The Low Points Parlay is off the
     // Dashboard pending a rework. `parlayCard`, `ParlayView`, Admin → Parlay
     // and the `parlay` kill switch are all still wired — putting it back is
     // re-adding this line and its entry in dashboardSections.js:
     //   parlay: parlayCard,
     team: teamCard,
-    history: historyTiles,
-    match: matchBanner,
+    //   history: historyTiles,
+    //   match: matchBanner,
     // REMOVED (Sep 28, 2026) — the All Teams grid was the Team TDA strip
     // without the money: same twelve teams, same avatars, same link to the
     // roster. The belts it carried moved onto the TDA tiles. `teamsGrid` is
@@ -965,8 +972,8 @@ export default function DashboardView({ setTab }) {
     // dashboardSections.js:
     //   teams: teamsGrid,
     standings: standingsSection,
-    trades: tradesSection,
-    ledger: ledgerLink,
+    //   trades: tradesSection,
+    //   ledger: ledgerLink,
   }
 
   const SECTIONS = resolveLayout(DASHBOARD_SECTIONS, dashboardLayout)
@@ -1053,9 +1060,13 @@ export default function DashboardView({ setTab }) {
         {!isInitialLoadComplete ? (
           <LoadingList count={4} />
         ) : (
-          <div className="dash-grid">
+          // Every section that used to default to the rail is hidden (see
+          // DASHBOARD_SECTIONS), so railSections is empty — the fixed-width
+          // rail track in theme.css would otherwise leave a permanent empty
+          // gutter. Drop the rail and its track rather than render nothing.
+          <div className="dash-grid" style={railSections.length ? undefined : { gridTemplateColumns: 'minmax(0, 1fr)' }}>
             <div className="dash-main">{mainSections}</div>
-            <div className="dash-rail">{railSections}</div>
+            {railSections.length > 0 && <div className="dash-rail">{railSections}</div>}
           </div>
         )}
         {overlays}

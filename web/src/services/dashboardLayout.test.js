@@ -137,10 +137,11 @@ test('setColumn to the column it is already in changes nothing', () => {
 test('with no override the live registry reproduces today’s Dashboard exactly', () => {
   const out = resolveLayout(DASHBOARD_SECTIONS, null)
   assert.deepEqual(keys(out), DASHBOARD_SECTIONS.map((s) => s.key))
-  assert.deepEqual(
-    keys(out.filter((s) => s.rail)),
-    ['feed', 'rankings', 'odds', 'archive', 'rules', 'history', 'match'],
-  )
+  // Nov 28, 2026: every rail-default section (feed, rankings, odds, archive,
+  // rules, history, match) is hidden along with the rest of the Dashboard
+  // but Standings/Team TDA/My Team — none of the three survivors default
+  // to the rail, so the live rail is empty until one is restored.
+  assert.deepEqual(keys(out.filter((s) => s.rail)), [])
 })
 
 test('every rail default in the live registry is rail-safe', () => {

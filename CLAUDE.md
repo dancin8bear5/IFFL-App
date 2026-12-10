@@ -733,6 +733,18 @@ opponent draft from Admin → League → Standings, and needs the math whenever.
 No agent publishes playoff seeds: `parseStandings` reads ESPN's
 `playoffSeed` only to order a standings table and drops the field.
 
+### Dashboard trimmed to three sections (Nov 28, 2026)
+The commissioner asked the Dashboard reduced to just Standings, the Team TDA
+strip and My Team — everything else (the calendar, the rosters-frozen
+notice, the playoff bracket, League messages, League Feed, Power Rankings,
+championship odds, the article archive, Rules & reminders, incoming trade
+offers, the trade match banner, History & Trophy tiles, recent trades and
+the transaction log) is HIDDEN, NOT REMOVED, same as every earlier Dashboard
+section: the lines live commented out in `dashboardSections.js` and their
+nodes commented out in `DashboardView.jsx`, while the components, their
+Admin kill switches and their Firestore data are all untouched and still
+wired. Restoring any of them is re-adding its one line in each file.
+
 ### Appearance saves on the tap (Oct 3, 2026)
 Picking an era/accent/text size didn't stick. There was no single bug —
 **four** separate ways the same choice got lost, and the first two are the

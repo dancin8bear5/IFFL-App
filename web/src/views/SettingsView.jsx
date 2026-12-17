@@ -8,6 +8,7 @@
 // leaving by ‹ Back — or by tapping outside the panel — showed the new look
 // and then quietly threw it away.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { recoverFromStaleChunk } from '../services/chunkReload'
 import { useApp } from '../context/AppContext'
 import { fantasyTeams, teamByName, FMK_ENABLED } from '../data/staticData'
 import { DetailOverlay, TeamAvatar } from '../components/shared'
@@ -325,12 +326,27 @@ export default function SettingsView({ onClose }) {
 /** Admin panel opened from Settings — commissioner only. */
 function AdminOverlay({ onClose }) {
   const [AdminView, setAdminView] = useState(null)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
-    import('./AdminView').then((m) => setAdminView(() => m.default))
+    let alive = true
+    import('./AdminView')
+      .then((m) => { if (alive) setAdminView(() => m.default) })
+      // A copy of the app opened before the last deploy asks for a file that
+      // no longer exists. This had no catch, so it sat on "Loading admin…"
+      // forever. Reload once for the new version; otherwise say so.
+      .catch((err) => { if (!recoverFromStaleChunk(err) && alive) setFailed(true) })
+    return () => { alive = false }
   }, [])
   return (
     <DetailOverlay title="Admin" onBack={onClose} desktop="wide">
-      {AdminView ? <AdminView /> : <div className="empty-state"><div>Loading admin…</div></div>}
+      {AdminView ? <AdminView /> : failed ? (
+        <div className="empty-state">
+          <div>Admin couldn&apos;t load.</div>
+          <button className="btn-primary" onClick={() => window.location.reload()} style={{ marginTop: 10, fontSize: 12, padding: '7px 16px' }}>
+            Reload app
+          </button>
+        </div>
+      ) : <div className="empty-state"><div>Loading admin…</div></div>}
     </DetailOverlay>
   )
 }

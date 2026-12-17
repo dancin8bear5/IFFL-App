@@ -2,7 +2,8 @@
 // Mobile: single-column stack under the hero (unchanged from v1).
 // Desktop: page heading + two-column grid — main (team card, calendar,
 // teams, trades) and rail (trophy room, matches, messages).
-import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Fragment, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazyRetry } from '../services/chunkReload'
 import { useApp } from '../context/AppContext'
 import { useIsDesktop } from '../hooks/useBreakpoint'
 import { fantasyTeams, teamByName, milestones, KEEPER_PRICE_MAX, FMK_ENABLED, ROSTER_CAP } from '../data/staticData'
@@ -32,7 +33,7 @@ import StandingsReel from '../components/StandingsReel'
 import OddsBoard from '../components/OddsBoard'
 // Lazy: the rankings view carries its own stylesheet and is only needed
 // once a section is released, so it loads after the Dashboard has painted.
-const PowerRankings = lazy(() => import('./PowerRankingsView'))
+const PowerRankings = lazyRetry(() => import('./PowerRankingsView'))
 import SeasonScoringChart from '../components/SeasonScoringChart'
 import PlayoffBracket from '../components/PlayoffBracket'
 import RulesOverlay, { categoryMeta } from '../components/RulesView'

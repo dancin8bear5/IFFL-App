@@ -692,6 +692,24 @@ switch are all still wired; restoring it is re-adding those two lines.
 9th** (Nov 25, 2026). It sat under 6th because `standingsReel.js` kept its
 own `PLAYOFF_SPOTS = 6`; it now reads `PLAYOFF_TEAMS` from `staticData.js`.
 
+### A screen that won't download reloads the app once (Dec 17, 2026)
+"Admin is broken" was not Admin. Every tab but the Dashboard is its own
+file, and each deploy renames them. A copy of the app opened BEFORE a
+deploy (the home-screen icon keeps one alive for days) asks for the old
+name; Hosting's catch-all rewrite answers with `index.html`, and the screen
+never arrives — "Admin hit a snag" from the sidebar, and from Settings a
+"Loading admin…" that never ended (that import had no `catch`). "Try again"
+asked for the same missing file.
+- `services/chunkReload.js` (6 tests): `lazyRetry` replaces `React.lazy`
+  everywhere, and a file-load error reloads the page ONCE (a 60-second
+  stamp in `sessionStorage` stops a loop when the file is truly gone or the
+  phone is offline). A test fails if a view uses bare `lazy()` again.
+- `firebase.json` now sends `/index.html` as `no-cache` and `/assets/**` as
+  immutable, so a reload always gets the current file names.
+- Preview mode is dev-only, so a BUILT copy can't show Admin without a real
+  `.env`. Reproduce in dev by having Playwright answer
+  `**/src/views/AdminView.jsx*` with HTML, then open `#admin`.
+
 ### Standings card off the Dashboard, calendar pinned on top (Dec 17, 2026)
 At the commissioner's request the season standings card (`StandingsReel`)
 is off the Dashboard — its registry line is a comment in

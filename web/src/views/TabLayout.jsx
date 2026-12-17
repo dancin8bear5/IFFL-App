@@ -5,7 +5,8 @@
 // from the Dashboard tiles, and Rules is its own tab.
 // The commissioner can switch any tab off league-wide (Admin > Areas);
 // Dashboard is always on, and the admin account always sees everything.
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
+import { lazyRetry } from '../services/chunkReload'
 import { useApp } from '../context/AppContext'
 import { FMK_ENABLED } from '../data/staticData'
 import { normalizeHash, slugForTab, tabForSlug, parseRoute, teamFromSlug, teamSlug } from '../services/routing'
@@ -19,16 +20,16 @@ import DashboardView from './DashboardView'
 // Only the Dashboard ships in the initial bundle — it's the landing tab
 // and the only one guaranteed to be needed. The rest load the first time
 // they're opened, which is what keeps the first paint on a phone quick.
-const RostersView = lazy(() => import('./RostersView'))
-const PlayersView = lazy(() => import('./PlayersView'))
-const MarketView = lazy(() => import('./MarketView'))
-const BuilderView = lazy(() => import('./BuilderView'))
-const PodView = lazy(() => import('./PodView'))
-const RookieDraftRoomView = lazy(() => import('./RookieDraftRoomView'))
-const HistoryView = lazy(() => import('./HistoryView'))
-const AdminView = lazy(() => import('./AdminView'))
-const PowerRankingsView = lazy(() => import('./PowerRankingsView'))
-const ArchiveView = lazy(() => import('./ArchiveView'))
+const RostersView = lazyRetry(() => import('./RostersView'))
+const PlayersView = lazyRetry(() => import('./PlayersView'))
+const MarketView = lazyRetry(() => import('./MarketView'))
+const BuilderView = lazyRetry(() => import('./BuilderView'))
+const PodView = lazyRetry(() => import('./PodView'))
+const RookieDraftRoomView = lazyRetry(() => import('./RookieDraftRoomView'))
+const HistoryView = lazyRetry(() => import('./HistoryView'))
+const AdminView = lazyRetry(() => import('./AdminView'))
+const PowerRankingsView = lazyRetry(() => import('./PowerRankingsView'))
+const ArchiveView = lazyRetry(() => import('./ArchiveView'))
 
 // `label` shows in the desktop sidebar; `short` fits the mobile tab bar.
 // `podOnly` marks a tab only the three POD hosts can see.

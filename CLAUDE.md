@@ -692,6 +692,16 @@ switch are all still wired; restoring it is re-adding those two lines.
 9th** (Nov 25, 2026). It sat under 6th because `standingsReel.js` kept its
 own `PLAYOFF_SPOTS = 6`; it now reads `PLAYOFF_TEAMS` from `staticData.js`.
 
+### Standings card off the Dashboard, calendar pinned on top (Dec 17, 2026)
+At the commissioner's request the season standings card (`StandingsReel`)
+is off the Dashboard — its registry line is a comment in
+`dashboardSections.js` and `STANDINGS_ON_DASHBOARD = false` in
+`DashboardView.jsx` also stops the `espnStandings` listener that fed only
+that card. Restoring it is the line plus the flag. The **League Calendar
+now `lead`s in every phase**, so it sits directly under the page title
+whatever Admin → Layout stored and above the playoff bracket (it is listed
+before `playoffs`, and the lead sort is stable).
+
 ### Dashboard cleanup + the playoff gate (Sep 29, 2026)
 **The League Calendar leads the Dashboard.** It is the one block useful in
 every phase to every member, and it is three short tiles.

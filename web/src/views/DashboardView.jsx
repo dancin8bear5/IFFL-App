@@ -74,6 +74,10 @@ const ordinal = (n) =>
 const rankColor = (rank) =>
   !rank ? 'var(--iff-subtext)' : rank <= 4 ? 'var(--iff-green)' : rank <= 8 ? 'var(--iff-gold)' : '#F87171'
 
+// The season standings card is off the Dashboard (Dec 17, 2026). True puts
+// back its data listener; its registry line is in dashboardSections.js.
+const STANDINGS_ON_DASHBOARD = false
+
 export default function DashboardView({ setTab }) {
   const {
     userTeam, allDisplayAssets, activeSeason, myMatchCount, trades, messages,
@@ -108,7 +112,9 @@ export default function DashboardView({ setTab }) {
 
   // Live current-season standings from ESPN (pollEspnStandings). Only
   // listened to in-season — the section doesn't exist in any other phase.
-  const standingsLive = isPhase(['regular', 'playoffs'])
+  // Off with the section (Dec 17, 2026) — no point listening for a card
+  // nobody renders. See STANDINGS_ON_DASHBOARD.
+  const standingsLive = STANDINGS_ON_DASHBOARD && isPhase(['regular', 'playoffs'])
   const [espnStandings, setEspnStandings] = useState(null)
   // Preview has no Firestore: sample standings + this week's board stand in
   // for the two docs StandingsReel reads live.
@@ -728,7 +734,7 @@ export default function DashboardView({ setTab }) {
   // week's game. Same source and same "nothing until there are standings"
   // rule as before; it leads the Dashboard in the regular season
   // (dashboardSections.js).
-  const standingsSection = currentStandings?.standings?.length > 0 && (
+  const standingsSection = STANDINGS_ON_DASHBOARD && currentStandings?.standings?.length > 0 && (
     <StandingsReel
       season={currentStandings.season}
       standings={currentStandings.standings}
@@ -964,7 +970,8 @@ export default function DashboardView({ setTab }) {
     // still defined; restoring it is re-adding this line and its entry in
     // dashboardSections.js:
     //   teams: teamsGrid,
-    standings: standingsSection,
+    // REMOVED (Dec 17, 2026) — see dashboardSections.js.
+    //   standings: standingsSection,
     trades: tradesSection,
     ledger: ledgerLink,
   }

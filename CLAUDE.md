@@ -692,6 +692,28 @@ switch are all still wired; restoring it is re-adding those two lines.
 9th** (Nov 25, 2026). It sat under 6th because `standingsReel.js` kept its
 own `PLAYOFF_SPOTS = 6`; it now reads `PLAYOFF_TEAMS` from `staticData.js`.
 
+### The final replaces the bracket, with a projection (Dec 29, 2026)
+The Dashboard's Playoffs section shows ONE card for 2026: Bill v Cantone,
+each side's nine starters with a projected score, and an implied favourite.
+`PlayoffBracket` is untouched and still renders for any season with no entry.
+- **The finalists are written in the generator** (`FINALISTS` in
+  `web/scripts/generate-championship.mjs`), not read from `playoffs/{season}`
+  — the picks and winners were never entered in Admin, so the live bracket
+  never advanced.
+- **Every number is computed by code** from the history CSV and bundled as
+  `web/src/data/championship2026.js` (GENERATED — `--write` to refresh;
+  a test fails `npm test` when the file and the CSV disagree, so a new
+  scrape means re-running it).
+- **The projection** (`services/championshipProjection.js`, 7 tests): half a
+  player's season average, half his last five games, counting only non-zero
+  weeks (the scrape writes 0 for a bye and an injury alike). The lineup is
+  the best nine by projection from the roster in the LAST SCRAPED WEEK,
+  IR excluded — not the lineup the owner sets, which the repo cannot know.
+- The favourite's margin includes the seeding bonus; the win chance treats
+  each team's week as a bell curve as wide as its own season.
+- On Dec 29 the CSV stopped at week 14 (no week 15 or 16 scrape had been
+  pushed), so the card says "through Week 14".
+
 ### A screen that won't download reloads the app once (Dec 17, 2026)
 "Admin is broken" was not Admin. Every tab but the Dashboard is its own
 file, and each deploy renames them. A copy of the app opened BEFORE a

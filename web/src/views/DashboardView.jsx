@@ -36,6 +36,8 @@ import OddsBoard from '../components/OddsBoard'
 const PowerRankings = lazyRetry(() => import('./PowerRankingsView'))
 import SeasonScoringChart from '../components/SeasonScoringChart'
 import PlayoffBracket from '../components/PlayoffBracket'
+import ChampionshipCard from '../components/ChampionshipCard'
+import { championship2026 } from '../data/championship2026'
 import RulesOverlay, { categoryMeta } from '../components/RulesView'
 import TransactionLedger from '../components/TransactionLedger'
 import ParlayView from '../components/ParlayView'
@@ -479,7 +481,12 @@ export default function DashboardView({ setTab }) {
     <div>
       <SectionHeader title="Playoffs" />
       <div style={{ marginTop: 10 }}>
-        <PlayoffBracket />
+        {/* The final replaces the bracket (Dec 29, 2026): with two teams
+            left, the finished rounds were history. Any other season still
+            gets the bracket. */}
+        {championship2026.season === activeSeason
+          ? <ChampionshipCard game={championship2026} userTeam={userTeam} />
+          : <PlayoffBracket />}
       </div>
     </div>
   )

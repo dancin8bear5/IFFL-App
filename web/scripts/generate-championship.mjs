@@ -15,7 +15,7 @@
 // projection from the roster as of that week and says so on the card.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { fantasyTeams, SEEDING_BONUS_PER_WIN } from '../src/data/staticData.js'
+import { fantasyTeams, SEEDING_BONUS_PER_WIN, REGULAR_SEASON_WEEKS } from '../src/data/staticData.js'
 import { projectLineup, impliedFavorite } from '../src/services/championshipProjection.js'
 
 export const SEASON = 2026
@@ -60,7 +60,11 @@ export function buildChampionship(csvText = readFileSync(CSV_PATH, 'utf8')) {
 
   const sides = FINALISTS.map((teamName) => {
     const espnName = fantasyTeams.find((t) => t.name === teamName)?.espnName
-    const mine = teamWeeks.filter((r) => r.TeamName === espnName).sort((a, b) => Number(a.Week) - Number(b.Week))
+    // Regular season only: a playoff TeamScore carries the seeding bonus, and
+    // a playoff win is not part of the record the bonus is counted from.
+    const mine = teamWeeks
+      .filter((r) => r.TeamName === espnName && Number(r.Week) <= REGULAR_SEASON_WEEKS)
+      .sort((a, b) => Number(a.Week) - Number(b.Week))
     if (!espnName || mine.length === 0) throw new Error(`no ${SEASON} team rows for ${teamName}`)
     const teamId = mine[0].TeamId
     const weeklyScores = mine.map((r) => Number(r.TeamScore))

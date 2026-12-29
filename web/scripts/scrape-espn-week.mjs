@@ -160,8 +160,27 @@ const INJ = /^(Q|O|D|IR|SSPD|P|PUP|NA|DNR)$/
 const num = (s) => { const n = Number(s); return s === '--' || s === '' || s == null || Number.isNaN(n) ? 0 : n }
 const r2 = (x) => Math.round(x * 100) / 100
 
+// THE SEEDING BONUS. In the playoffs the better regular-season record starts
+// with 5 points per extra win already on the board. ESPN's SCOREBOARD shows
+// that head start; the clubhouse page shows only what the players scored. So
+// from week 15 a team's two totals legitimately differ by a whole multiple of
+// 5, and the "clubhouse must equal scoreboard" check refused weeks 15 and 16
+// of 2026 for two weeks running (Bill +25 and +20, Cantone +20 and +15).
+// Returns the bonus (0 when the totals agree), or null when the gap is not
+// one a bonus can explain — which is still an error.
+export const PLAYOFF_BONUS_PER_WIN = 5
+export const PLAYOFF_BONUS_MAX = 70 // 14 wins' worth; nothing larger is possible
+export function seedingBonusOf(week, clubhouse, scoreboard, regWeeks = SEASON >= 2021 ? 14 : 13) {
+  const gap = r2(scoreboard - clubhouse)
+  if (Math.abs(gap) <= 0.011) return 0
+  if (week <= regWeeks || gap < 0 || gap > PLAYOFF_BONUS_MAX) return null
+  const steps = gap / PLAYOFF_BONUS_PER_WIN
+  // Half a win (a tie) is 2.5, so allow halves of a step.
+  return Math.abs(steps * 2 - Math.round(steps * 2)) < 0.005 ? gap : null
+}
+
 export function buildWeek(week, pages, games, ref) {
-  const errors = [], warnings = []
+  const errors = [], warnings = [], bonuses = []
   const byTeamName = new Map()
   const playerRows = [], teams = []
   if (pages.length !== 12) errors.push(`expected 12 team pages, got ${pages.length}`)
@@ -212,14 +231,29 @@ export function buildWeek(week, pages, games, ref) {
   for (const t of teams) {
     const o = opp.get(t.teamId)
     if (!o) { errors.push(`${t.team}: no scoreboard game`); continue }
-    if (Math.abs(o.own - t.score) > 0.011) errors.push(`${t.team}: clubhouse ${t.score} vs scoreboard ${o.own}`)
-    const margin = r2(t.score - o.score)
-    teamRows.push({ ...t, oppId: o.id, oppTeam: o.team, oppScore: o.score, margin, result: margin > 0 ? 'W' : margin < 0 ? 'L' : 'T' })
+    const bonus = seedingBonusOf(week, t.score, o.own)
+    if (bonus == null) errors.push(`${t.team}: clubhouse ${t.score} vs scoreboard ${o.own}`)
+    if (bonus) bonuses.push(`${t.team} +${bonus} seeding bonus (players ${t.score}, scoreboard ${o.own})`)
+    // TeamScore is ESPN's OFFICIAL score — the scoreboard's, bonus included —
+    // which is what decided the game and what the 2008–2025 export holds for
+    // playoff weeks. Player lines are untouched, so starters still sum to the
+    // clubhouse total, checked above.
+    const score = bonus ? o.own : t.score
+    const margin = r2(score - o.score)
+    teamRows.push({ ...t, score, oppId: o.id, oppTeam: o.team, oppScore: o.score, margin, result: margin > 0 ? 'W' : margin < 0 ? 'L' : 'T' })
+  }
+  // At most one side of a game is spotted points.
+  for (const [a, b] of games) {
+    const ta = teams.find((t) => t.team === a.team), tb = teams.find((t) => t.team === b.team)
+    if (!ta || !tb) continue
+    if (seedingBonusOf(week, ta.score, a.score) > 0 && seedingBonusOf(week, tb.score, b.score) > 0) {
+      errors.push(`${a.team} v ${b.team}: both sides differ from the scoreboard — a seeding bonus goes to one`)
+    }
   }
   const dupes = new Set(), seen = new Set()
   for (const r of playerRows) { const k = `${r.playerId || r.player}|${r.proTeam}`; if (seen.has(k)) dupes.add(k); seen.add(k) }
   if (dupes.size) errors.push(`player on two rosters in one week: ${[...dupes].join(', ')}`)
-  return { week, playerRows, teamRows, errors, warnings }
+  return { week, playerRows, teamRows, errors, warnings, bonuses }
 }
 
 // ── CSV ───────────────────────────────────────────────────────
@@ -526,6 +560,7 @@ async function main() {
   let bad = false
   for (const b of built) {
     for (const w of b.warnings) log(`warn wk${b.week}: ${w}`)
+    for (const n of b.bonuses ?? []) log(`note wk${b.week}: ${n}`)
     for (const e of b.errors) { log(`FAIL wk${b.week}: ${e}`); bad = true }
     log(`week ${b.week}: ${b.playerRows.length} player rows (${b.playerRows.filter((r) => r.status === 'Starter').length} starters), ${b.teamRows.length} team rows, ${b.warnings.length} warnings, ${b.errors.length} errors`)
   }

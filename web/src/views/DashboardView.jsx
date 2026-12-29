@@ -2,7 +2,8 @@
 // Mobile: single-column stack under the hero (unchanged from v1).
 // Desktop: page heading + two-column grid — main (team card, calendar,
 // teams, trades) and rail (trophy room, matches, messages).
-import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Fragment, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazyRetry } from '../services/chunkReload'
 import { useApp } from '../context/AppContext'
 import { useIsDesktop } from '../hooks/useBreakpoint'
 import { fantasyTeams, teamByName, milestones, KEEPER_PRICE_MAX, FMK_ENABLED, ROSTER_CAP } from '../data/staticData'
@@ -32,9 +33,11 @@ import StandingsReel from '../components/StandingsReel'
 import OddsBoard from '../components/OddsBoard'
 // Lazy: the rankings view carries its own stylesheet and is only needed
 // once a section is released, so it loads after the Dashboard has painted.
-const PowerRankings = lazy(() => import('./PowerRankingsView'))
+const PowerRankings = lazyRetry(() => import('./PowerRankingsView'))
 import SeasonScoringChart from '../components/SeasonScoringChart'
 import PlayoffBracket from '../components/PlayoffBracket'
+import ChampionshipCard from '../components/ChampionshipCard'
+import { championship2026 } from '../data/championship2026'
 import RulesOverlay, { categoryMeta } from '../components/RulesView'
 import TransactionLedger from '../components/TransactionLedger'
 import ParlayView from '../components/ParlayView'
@@ -74,6 +77,10 @@ const ordinal = (n) =>
 const rankColor = (rank) =>
   !rank ? 'var(--iff-subtext)' : rank <= 4 ? 'var(--iff-green)' : rank <= 8 ? 'var(--iff-gold)' : '#F87171'
 
+// The season standings card is off the Dashboard (Dec 17, 2026). True puts
+// back its data listener; its registry line is in dashboardSections.js.
+const STANDINGS_ON_DASHBOARD = false
+
 export default function DashboardView({ setTab }) {
   const {
     userTeam, allDisplayAssets, activeSeason, myMatchCount, trades, messages,
@@ -108,7 +115,9 @@ export default function DashboardView({ setTab }) {
 
   // Live current-season standings from ESPN (pollEspnStandings). Only
   // listened to in-season — the section doesn't exist in any other phase.
-  const standingsLive = isPhase(['regular', 'playoffs'])
+  // Off with the section (Dec 17, 2026) — no point listening for a card
+  // nobody renders. See STANDINGS_ON_DASHBOARD.
+  const standingsLive = STANDINGS_ON_DASHBOARD && isPhase(['regular', 'playoffs'])
   const [espnStandings, setEspnStandings] = useState(null)
   // Preview has no Firestore: sample standings + this week's board stand in
   // for the two docs StandingsReel reads live.
@@ -472,7 +481,12 @@ export default function DashboardView({ setTab }) {
     <div>
       <SectionHeader title="Playoffs" />
       <div style={{ marginTop: 10 }}>
-        <PlayoffBracket />
+        {/* The final replaces the bracket (Dec 29, 2026): with two teams
+            left, the finished rounds were history. Any other season still
+            gets the bracket. */}
+        {championship2026.season === activeSeason
+          ? <ChampionshipCard game={championship2026} userTeam={userTeam} />
+          : <PlayoffBracket />}
       </div>
     </div>
   )
@@ -728,7 +742,7 @@ export default function DashboardView({ setTab }) {
   // week's game. Same source and same "nothing until there are standings"
   // rule as before; it leads the Dashboard in the regular season
   // (dashboardSections.js).
-  const standingsSection = currentStandings?.standings?.length > 0 && (
+  const standingsSection = STANDINGS_ON_DASHBOARD && currentStandings?.standings?.length > 0 && (
     <StandingsReel
       season={currentStandings.season}
       standings={currentStandings.standings}
@@ -964,7 +978,8 @@ export default function DashboardView({ setTab }) {
     // still defined; restoring it is re-adding this line and its entry in
     // dashboardSections.js:
     //   teams: teamsGrid,
-    standings: standingsSection,
+    // REMOVED (Dec 17, 2026) — see dashboardSections.js.
+    //   standings: standingsSection,
     trades: tradesSection,
     ledger: ledgerLink,
   }

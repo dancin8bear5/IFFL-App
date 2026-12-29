@@ -37,14 +37,16 @@
 export const DASHBOARD_SECTIONS = [
   // The calendar leads (Sep 29, 2026): it is the one block that is useful
   // in every phase and to every member, and it is three short tiles.
-  { key: 'calendar',  label: 'League calendar',        glyph: '🗓️' },
+  // It LEADS in every phase (Dec 17, 2026), so it sits right under the page
+  // title whatever Admin → Layout stored and ahead of the playoff bracket —
+  // listed before `playoffs`, and the lead sort is stable.
+  { key: 'calendar',  label: 'League calendar',        glyph: '🗓️', lead: ['preseason', 'regular', 'playoffs', 'dead', 'offseason'] },
   { key: 'closed',    label: 'Rosters-frozen notice',  glyph: '🔒', phases: ['dead'] },
-  // In-season only, current season only — past seasons live in History.
-  // First on the page since Oct 1, 2026 (the animated StandingsReel). It
-  // LEADS in the regular season, so it stays on top whatever Admin → Layout
-  // stored; in the playoffs it gives the top back to the bracket, which
-  // leads then.
-  { key: 'standings', label: 'Standings',              glyph: '📋', phases: ['regular', 'playoffs'], lead: ['regular'] },
+  // REMOVED (Dec 17, 2026) at the commissioner's request — the season
+  // standings card is off the Dashboard. `StandingsReel` and its node in
+  // DashboardView are still there; restoring it is re-adding this line and
+  // flipping STANDINGS_ON_DASHBOARD in DashboardView:
+  //   { key: 'standings', label: 'Standings',            glyph: '📋', phases: ['regular', 'playoffs'], lead: ['regular'] },
   // HIDDEN, NOT REMOVED (Sep 10, 2026). The Power Rankings chart and the
   // In-Season Scoring block are off the Dashboard while the Taylor Made
   // rankings take that slot. `powerChart`, `scoringSection` and the

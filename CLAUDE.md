@@ -22,7 +22,8 @@
 # Deploys are ON DEMAND (Oct 5, 2026): merging to main only runs tests. To ship, run
 # .github/workflows/deploy.yml by hand: `gh workflow run deploy.yml --ref main` (or Actions → Deploy + verify
 # → Run workflow). It tests, deploys, smokes the live site and auto-rolls hosting back on failure.
-# No auto-merge, no Claude fixer, no Telegram report — all retired with the automation.
+# No Claude fixer, no Telegram report — retired with the automation. The ONE auto-merge is the
+# contractor's review queue (Nov 28, 2026): low-risk + three tests, and it never deploys.
 
 # Deploy Cloud Functions
 cd ~/claude-agents/iffl-web-app && firebase deploy --only functions
@@ -41,11 +42,48 @@ cd ~/claude-agents/iffl-web-app && git pull --no-rebase origin claude/insanity-l
 | # | Agent | Where | Key files |
 |---|---|---|---|
 | 1 | Deploy + verify | GitHub Actions on `main` | `.github/workflows/deploy.yml`, `web/e2e/`, `tests/rules/`, `functions/pollerHealth.js` |
-| 2 | Weekly scores | **Mac launchd Tue 08:00** `ops/espn-weekly.sh` (the one ESPN job) + `onWeeklyScoresWritten` for the DM/recap | `web/scripts/scrape-espn-week.mjs`, `web/scripts/export-trades.mjs`, `functions/weeklyRecap.js` |
+| 2 | Weekly scores | **Mac launchd Mon 11:30pm** (Tue 08:00 until Nov 25, 2026) `ops/espn-weekly.sh` (the one ESPN job) + `onWeeklyScoresWritten` for the DM/recap | `web/scripts/scrape-espn-week.mjs`, `web/scripts/export-trades.mjs`, `functions/weeklyRecap.js` |
 | 3 | League notes | `sendLeagueNotes` every 5 min + Admin → Notes | `functions/leagueNotes.js` |
 | 4 | Waiver targets | Mac launchd, analytics repo | `iffl-analytics-agent/waiver_scout.py` |
 | 5 | Start/sit | Mac launchd, analytics repo | `iffl-analytics-agent/start_sit.py` |
 
+- **launchd does not decide when the score job runs — `ops/graph/due.mjs`
+  does** (Nov 25, 2026). Week 11 was skipped for a reason that is launchd's
+  nature: the Mac was shut down at 08:50, ten minutes before the slot, and
+  launchd never makes up a run missed while POWERED OFF (only while asleep).
+  It also keeps the time zone the Mac BOOTED in, so "08:00" had fired at
+  06:00, 08:00 and 10:00 Central across three weeks of travel.
+  - The plist now only knocks: every 5 minutes, at :59 of every hour, and at
+    login, with `--scheduled`. `due.mjs` answers from the America/Chicago
+    clock: a week is owed from **Monday 11:59pm Central** until it is done.
+    On at 11:59pm → runs at 11:59pm. Off or asleep → runs at the first knock
+    after it is back; two missed Mondays run as `--weeks 11-12`.
+  - Memory is `out/espn-weekly-state.json` (`lastDoneWeek`), written by the
+    wrapper after a good run. Missing or unreadable → it RUNS the due week;
+    a re-scrape replaces rows, a skipped week is the failure.
+  - A failed scheduled run waits an hour, six tries per week, then stops
+    (each failure already notifies). `out/espn-weekly.lock` keeps a second
+    knock from starting a second scrape during a 30-minute wait.
+  - A knock with nothing owed writes NOTHING to the log — the fixer's
+    watcher reads that log, and 288 lines a day would bury a failure.
+  - It still cannot run on a Mac that is off. `pmset` wakes it at 5:55am
+    daily, so the worst case for a Mac asleep on Monday night is Tuesday
+    just after 5:55am. `IFFL_NOW=<iso> node ops/graph/due.mjs` asks what
+    would be owed at another moment.
+  - The "11:30pm" and "plist is `Weekday 1, 23:30`" in the next bullet are
+    superseded by this one; the 6pm rollover and the 30-minute waits stand.
+- **The score job runs MONDAY NIGHT at 11:30pm** (Nov 25, 2026), not Tuesday
+  morning. Names did not move: the graph is still `tuesday.mjs`, and "the
+  Tuesday job/scrape" below means this job. Three things moved with the
+  clock: `lastFinishedWeek` rolls over at 6pm Central on Monday (it assumed
+  a Tuesday run and would have pulled the week before); "not final" now
+  waits 30 minutes up to six times instead of 3 hours three times; and the
+  plist is `Weekday 1, 23:30` in the MAC'S local time, wherever it is.
+  Recaps post minutes after the scrape, so they now land Monday night.
+- **A Claude reply cut off at the token limit is rejected** (`claudeDraft`
+  throws on `stop_reason: max_tokens`). Week 11's first run published a
+  recap ending "a 50.7-"; it passed the number check because it had no
+  wrong numbers.
 - **Weekly scores have ONE writer: the Mac's Tuesday scrape** (Nov 2026). The
   `pollWeeklyScores`/`pollWeeklyForce` Cloud Functions are retired — they fetched
   the same team totals the scrape already validates against ESPN's scoreboard.
@@ -76,6 +114,18 @@ cd ~/claude-agents/iffl-web-app && git pull --no-rebase origin claude/insanity-l
   - Only a trade completed in the last 7 days is news (`isFreshTrade`) —
     without that, a backfill recorded as `completed` floods the feed.
     Proposals and declines never post; this repo and its data are public-facing.
+  - **A trade write-up covers the WHOLE trade, in 50 words** (Nov 25, 2026).
+    The first two posts each left out a 2027 second-rounder: Jason's feed
+    created the trade with the players and filled the pick in on its next
+    poll, five minutes later, and `handleTradeWrite` ignored any write that
+    didn't change `status`. Now a completed trade whose assets change is
+    rewritten (`tradeChanged`; no second DM). `tradeFacts` lists players and
+    picks separately per side, and `tradeCheck` rejects a draft over 50 words
+    or one that leaves an asset out — rewrite, three tries, then the template.
+    An ESPN-email trade the chat tied to a pick is created `picksPending` and
+    posts NOTHING until a pick is on it or the commissioner dismisses the
+    pick item (`tradeIsWhole`). Setting `feedRefresh` on a trade doc forces
+    a rewrite by hand.
   - Two switches in Admin → Areas: `feed` hides the Dashboard section,
     `feedAgent` stops new posts being written. Edit / pull single posts in
     **Admin → Notes → League Feed**. (Admin → **Feed** is something else:
@@ -173,6 +223,181 @@ cd ~/claude-agents/iffl-web-app && git pull --no-rebase origin claude/insanity-l
     The feed's safety is a fact check against numbers computed by CODE. A
     scout's "finding" has numbers computed by Claude, so checking Claude
     against Claude proves nothing. Findings become tested code in a PR.
+- **The contractor — you ask, a crew builds** (Nov 26, 2026).
+  `node ops/graph/contractor.mjs build "what you want"`. The builder lab's
+  contractor (`~/claude-agents/agent-builder-lab`) pointed at this app; spec
+  in `docs/agents/09-contractor.md`. It hires an architect (who defines the
+  trades), the trades, a lead's own helpers, and an inspector on a different
+  model tier — and ends in a pull request labelled `contractor`.
+  **Nothing merges or deploys from there.**
+  - **It trusts no hire.** `ops/contractor/checks.mjs` judges the blueprint,
+    a lead's request for helpers, and every trade's diff against its ONE
+    area (`web`, `functions`, `scripts`, `rules`, `docs`), then runs that
+    area's tests. One retry, then the build stops; `build` again resumes.
+  - Wider than a scout on purpose — it builds what was ASKED, so rules,
+    functions, Admin and `firestoreService.js` are allowed and are named in
+    the pull request under "Look at this before merging". Still off limits:
+    `.github/`, `ops/` (but see lasting agents below), `data/`,
+    dependencies, `.env`, plists.
+  - Problems the inspector still lists after one fix round open the pull
+    request as a DRAFT with them at the top, rather than dropping the work.
+  - The record is `out/contractor/build/` (`tree.html` = who made whom, and
+    each hire's exact brief). `reset` shelves it; nothing is deleted.
+  - Hand-run: no schedule, so no unit in `agent.json`. It has no secrets and
+    cannot touch live data — "update data" means files in the repo.
+- **The contractor answers questions too** (Nov 27, 2026).
+  `node ops/graph/contractor.mjs ask "…"` → a private report in
+  `out/contractor/answers/<id>/report.html`, never the site. Analyst →
+  calculator → checker (stronger model) → writer.
+  - **Code computes every number.** The calculator writes `calc.mjs`; the
+    contractor runs it under `sandbox-exec` (no network, no writes, no reads
+    outside its folder) and takes the numbers from what it prints. A digit
+    in the write-up that the calculation did not print drops the write-up,
+    not the answer.
+  - **The league's terms live in `ops/contractor/definitions.md`** — the
+    commissioner's rulings (keeper price, keeper value, trade analysis,
+    scores against a team). An undefined term stops the run and asks him.
+  - **It reads four Firestore collections** (widened Nov 27, 2026, the
+    commissioner's list): `players`, FINISHED `trades` (never offers,
+    declines or notes), `draftPicks`, `weeklyScores`. The list is `LIVE` in
+    `ops/contractor/answer.mjs`; each is fetched by the contractor's code
+    with the gcloud login, field-allowlisted and handed over as a file.
+    `config/league` is never on it. The crew holds no login and cannot write
+    anywhere; the contractor's own two writes are listed below.
+  - `build --answer <id>` turns an answer into an ordinary build (a pull
+    request) with the checked calculation on the crew's desk.
+  - **Five things an answer can do next** (Nov 28, 2026):
+    - `ask --after <id|last> "…"` — a follow-up. The earlier, checked
+      `calc.mjs` is put on the desk and the crew is told what was asked
+      before, so "now only RBs" changes a calculation instead of starting one.
+    - **Charts hold no numbers.** A calculation may add `charts`, each only
+      the title of one of its tables and two of its columns; the contractor
+      draws the bar or line chart. A chart cannot show what a table does not.
+    - `refresh <id>` — the same calculation on fresh data, **no hires**, with
+      a "since last time" table (facts matched by label, compared by code).
+      There is no write-up: last week's words carry last week's numbers.
+    - `repeat add|list|remove|run` — the weekly list, in
+      `out/contractor/answers/repeat.json`. The Monday-night graph's optional
+      `answers` node runs it after the scrape. Because a refresh hires no
+      one, a signed-out Claude at midnight cannot break it.
+    - `share <id>` prints the League Feed post; `share <id> --yes` writes
+      `leagueFeed/answer-<id>`. **This and the phone inbox are the only
+      writes the contractor makes to Firestore.** Refused when the checker
+      has doubts or there is no write-up (so never a refresh), and it never
+      overwrites a post. This is NOT the "data stories" the scouts were
+      denied: these numbers were printed by sealed code, and he reads the
+      post before it goes out.
+  - **The crew is chosen per question** (Nov 28, 2026). The analyst may add
+    a second calculator who works alone (hired first, own folder, same data)
+    and may drop the writer; it must say why. Code compares the two
+    outputs; where they part the checker sees both. `ask --twice` forces
+    the second. Calculator and checker are never optional.
+  - **What the crew learns, and from whom** (Nov 28, 2026). No model is
+    retrained; learning is text added to the next hire's brief, built by
+    `ops/contractor/learn.mjs`. Every line traces to the commissioner or to
+    code, never to a hire's view of its own work:
+    - **Mistakes.** A code check's rejection, or a checker finding that made
+      the calculator fix its file, is logged in
+      `out/contractor/answers/lessons.json` (the Mac only). Once the same
+      mistake shows on TWO different questions, every new hire in that job
+      is told it. `lessons` prints what is being told.
+    - **Approved methods.** The analyst is shown the methods of the last four
+      answers on the key. Never during `exam --full` — that would hand over
+      the answer being examined.
+    - **Draft rulings.** An analyst that stops on an undefined term also
+      drafts the ruling it would suggest. `rulings` lists them. Nothing is
+      computed from a draft; it becomes law only in `definitions.md`.
+    - **Pull requests.** The architect is shown this crew's merged and closed
+      pull requests (titles only). Closing one is how you say no.
+  - **The review queue, and the one way a pull request merges itself**
+    (Nov 28, 2026 — the commissioner's ruling). `contractor.mjs review` lists
+    every open pull request and what it waits on (`out/contractor/review.html`).
+    `review --merge` merges one ONLY when it is low-risk AND passes all three
+    tests. **Merging never deploys.** Rules: `ops/contractor/review.mjs`.
+    - **Low-risk is judged from the files**, never the title: docs (`*.md`),
+      plus a SMALL change under `web/src` (5 files, 150 lines). Never rules,
+      functions, `ops/` (so never `definitions.md` — a ruling is his), data,
+      dependencies, e2e, Admin, Login, `context/` or `firestoreService.js`,
+      and never a deleted or emptied file.
+    - **Three tests:** GitHub's `test` check passed; the contractor's
+      inspector approved EXACTLY this commit (`out/contractor/inspected.json`,
+      written when the pull request opens — a later push voids it); the
+      answer-key exam passes with at least one answer on the key.
+    - Only pull requests the contractor built on this Mac can qualify. A
+      scout's, a person's or a draft always waits. Three merges a run at most;
+      GitHub refuses the merge if the branch moved after it was judged.
+    - `ops/com.iffl.contractor-review.plist` (Sundays 6pm) is **NOT installed
+      by default**; installing it means registering it as a unit.
+  - **Lasting agents — the one thing a build leaves running** (Nov 28, 2026).
+    Ask for something that keeps going ("every Tuesday tell me when…") and the
+    crew writes ONE new folder, `ops/agents/<id>/`: `manifest.json`,
+    `agent.mjs`, `agent.test.mjs`, `README.md`. Rules: `ops/contractor/agents.mjs`.
+    - **It is one pure function**, `run({files, last, now})`, that imports
+      nothing. The contractor's own runner hands it the league files (and the
+      live files its manifest names, from the same four collections), runs it
+      sealed like a calculation, and takes back a headline, a yes-or-no
+      `alert`, facts and tables. `last` — its previous result — is its only
+      memory. It cannot use the network, write, hire, post or change the site.
+    - **The crew adds an agent; it never edits one**, and never anything else
+      under `ops/`. An existing agent is changed by hand.
+    - **No hire writes a schedule.** `agent install <id>` describes;
+      `agent install <id> --yes` does one trial run, then writes the launchd
+      file itself (`com.iffl.agent-<id>`, once a day at most, able to start
+      only `ops/contractor-agent.sh <id>`) and runs the estate's
+      `register_launchd_units.py --auto`. It refuses a folder that differs
+      from `main`. **Merged but not installed = does nothing.**
+    - `agent run <id>` runs one now; reports are `out/agents/<id>/report.html`,
+      private to the Mac. A scheduled run notifies only on an alert or a
+      failure. `agent remove <id> --yes` unloads it and moves its schedule
+      file to `~/claude-agents/_to_delete`.
+    - A pull request that adds one touches `ops/`, so it never merges itself.
+      `ops/graph/agents.test.mjs` holds every agent folder to the rules and
+      runs its tests in CI.
+  - **Self-improvement — `improve`** (Nov 28, 2026). The crew may propose
+    changes to the contractor itself, inside the commissioner's three rules:
+    always a draft, never its own checks or tests, the answer key must pass.
+    `contractor.mjs improve "what should be better"`, or `improve --lessons`
+    (code writes the request from mistakes logged on two or more questions).
+    - **It can change two files, and only words:** `ops/contractor/briefs.mjs`
+      (what a build crew is told) and `ops/contractor/answer-briefs.mjs` (what
+      an answer crew is told — split out of `answer.mjs` for exactly this, so
+      the briefs sit apart from the checks, the data allowlist and the seal).
+      Nothing else under `ops/`: not `checks.mjs`, `answer.mjs`, `agents.mjs`,
+      `review.mjs`, `learn.mjs`, `definitions.md`, or any test.
+    - **Only `improve` opens them.** An ordinary `build` whose architect plans
+      a trade in the `self` area is refused, and an `improve` build may plan
+      nothing but `self` and `docs`.
+    - A brief is a template string, so a line the crew ADDS that imports,
+      starts a process, evals or writes is refused (`selfProblems`). That is
+      a first look; the lock is that he reads it.
+    - **The exam, before any pull request.** Every approved calculation is
+      re-run; and when the answer crew's briefs changed, approved answer 1
+      (`--exam <n>` picks another) is asked again by a real crew briefed with
+      the CHANGED words, and every headline number must come back. A failed
+      exam stops the build; `improve` again re-sits the exam, not the crew.
+    - **Always a DRAFT**, marked as the crew's work on itself. Its inspection
+      is recorded as not passed and it touches `ops/`, so the review queue
+      can never merge it. Existing tests pin some brief phrases; the crew
+      cannot edit a test, so a change that breaks one fails.
+  - **The answer key** (Nov 28, 2026). `key add <id>` approves an answer;
+    `exam` re-runs every approved calculation on the data it was approved
+    on and names any number that moved — no hires, run it after touching
+    `ops/`. `exam --full <n>` asks one approved question again with a real
+    crew on that same data and fails when a headline number does not come
+    back — run it after a ruling or a brief changes. The key is
+    `out/contractor/answers/key.json`, on the Mac only.
+  - **Asking from the phone — Admin → Ask** (Nov 28, 2026). The page writes
+    `contractorAsks/{id}`; the rules let only the commissioner create or read
+    one and let NO browser update one. `contractor.mjs inbox` (the Mac, every
+    5 minutes from `ops/com.iffl.contractor-inbox.plist`) answers up to three
+    a knock and writes status, headline and the whole `report.html` back,
+    shown in an `<iframe sandbox="">`. A run the Mac died in is closed out
+    after 45 minutes instead of spinning forever.
+    - **The plist is NOT installed by default**, and until the rules are
+      deployed the page cannot write. Turning it on is: deploy, copy the
+      plist to `~/Library/LaunchAgents`, `launchctl load` it, and register
+      it (`register_launchd_units.py --auto`).
+    - A knock with nothing waiting writes nothing to the log.
 - **League notes never send themselves.** Drafts are commissioner-only; only
   `sendLeagueNotes` writes `sending`/`sent`, and the rules forbid clients both.
 - **`web/src/services/rulesCoverage.test.js` fails `npm test` when a collection
@@ -463,6 +688,60 @@ of `dashboardSections.js` and one out of the `NODES` map, both left as
 comments. `parlayCard`, `ParlayView`, Admin → Parlay and the `parlay` kill
 switch are all still wired; restoring it is re-adding those two lines.
 
+**The line on the Standings card is the playoff cutoff — between 8th and
+9th** (Nov 25, 2026). It sat under 6th because `standingsReel.js` kept its
+own `PLAYOFF_SPOTS = 6`; it now reads `PLAYOFF_TEAMS` from `staticData.js`.
+
+### The final replaces the bracket, with a projection (Dec 29, 2026)
+The Dashboard's Playoffs section shows ONE card for 2026: Bill v Cantone,
+each side's nine starters with a projected score, and an implied favourite.
+`PlayoffBracket` is untouched and still renders for any season with no entry.
+- **The finalists are written in the generator** (`FINALISTS` in
+  `web/scripts/generate-championship.mjs`), not read from `playoffs/{season}`
+  — the picks and winners were never entered in Admin, so the live bracket
+  never advanced.
+- **Every number is computed by code** from the history CSV and bundled as
+  `web/src/data/championship2026.js` (GENERATED — `--write` to refresh;
+  a test fails `npm test` when the file and the CSV disagree, so a new
+  scrape means re-running it).
+- **The projection** (`services/championshipProjection.js`, 7 tests): half a
+  player's season average, half his last five games, counting only non-zero
+  weeks (the scrape writes 0 for a bye and an injury alike). The lineup is
+  the best nine by projection from the roster in the LAST SCRAPED WEEK,
+  IR excluded — not the lineup the owner sets, which the repo cannot know.
+- The favourite's margin includes the seeding bonus; the win chance treats
+  each team's week as a bell curve as wide as its own season.
+- On Dec 29 the CSV stopped at week 14 (no week 15 or 16 scrape had been
+  pushed), so the card says "through Week 14".
+
+### A screen that won't download reloads the app once (Dec 17, 2026)
+"Admin is broken" was not Admin. Every tab but the Dashboard is its own
+file, and each deploy renames them. A copy of the app opened BEFORE a
+deploy (the home-screen icon keeps one alive for days) asks for the old
+name; Hosting's catch-all rewrite answers with `index.html`, and the screen
+never arrives — "Admin hit a snag" from the sidebar, and from Settings a
+"Loading admin…" that never ended (that import had no `catch`). "Try again"
+asked for the same missing file.
+- `services/chunkReload.js` (6 tests): `lazyRetry` replaces `React.lazy`
+  everywhere, and a file-load error reloads the page ONCE (a 60-second
+  stamp in `sessionStorage` stops a loop when the file is truly gone or the
+  phone is offline). A test fails if a view uses bare `lazy()` again.
+- `firebase.json` now sends `/index.html` as `no-cache` and `/assets/**` as
+  immutable, so a reload always gets the current file names.
+- Preview mode is dev-only, so a BUILT copy can't show Admin without a real
+  `.env`. Reproduce in dev by having Playwright answer
+  `**/src/views/AdminView.jsx*` with HTML, then open `#admin`.
+
+### Standings card off the Dashboard, calendar pinned on top (Dec 17, 2026)
+At the commissioner's request the season standings card (`StandingsReel`)
+is off the Dashboard — its registry line is a comment in
+`dashboardSections.js` and `STANDINGS_ON_DASHBOARD = false` in
+`DashboardView.jsx` also stops the `espnStandings` listener that fed only
+that card. Restoring it is the line plus the flag. The **League Calendar
+now `lead`s in every phase**, so it sits directly under the page title
+whatever Admin → Layout stored and above the playoff bracket (it is listed
+before `playoffs`, and the lead sort is stable).
+
 ### Dashboard cleanup + the playoff gate (Sep 29, 2026)
 **The League Calendar leads the Dashboard.** It is the one block useful in
 every phase to every member, and it is three short tiles.
@@ -660,6 +939,11 @@ document by hand in the console.
 >   would push everything else out of a 270px column. Its grid is
 >   `auto-fit`, so it is one column in the rail and on a phone and only
 >   grows if Admin → Layout moves it somewhere wider.
+> - **Matchup write-ups last ONE week** (Nov 25, 2026). The rail shows only
+>   the latest week's game recaps and week-in-review; when a newer week's
+>   land, the older ones go to the archive however young they are
+>   (`staleWeekPosts`, by season + week, never by date — so a backfilled
+>   week can't reach the rail). Trades, records and notices keep two weeks.
 > - So the archive is no longer empty, its tile shows, and "it ships empty"
 >   below is history.
 

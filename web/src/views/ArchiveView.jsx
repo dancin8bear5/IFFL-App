@@ -20,7 +20,8 @@
 // in-session jump to #power-rankings/2025-preseason would lose the edition
 // before that lazy view mounted. A shared link still works on a cold load —
 // that path reads services/routing's boot snapshot.
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
+import { lazyRetry } from '../services/chunkReload'
 import { useApp } from '../context/AppContext'
 import * as fs from '../services/firestoreService'
 import { splitFeed } from '../services/leagueFeed'
@@ -31,7 +32,7 @@ import { oddsForSeason } from '../data/odds/index.js'
 import { DetailOverlay, LoadingList, SectionHeader } from '../components/shared'
 import OddsBoard from '../components/OddsBoard'
 
-const PowerRankingsView = lazy(() => import('./PowerRankingsView'))
+const PowerRankingsView = lazyRetry(() => import('./PowerRankingsView'))
 
 export default function ArchiveView() {
   const { activeSeason, isPreview, areaEnabled } = useApp()

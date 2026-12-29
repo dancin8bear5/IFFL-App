@@ -1787,3 +1787,105 @@ a { color: inherit; text-decoration: none; }
   .players-table td { white-space: normal; overflow-wrap: anywhere; }
   .players-table td:nth-child(3) { min-width: 0 !important; }
 }
+
+/* ChipScroller (components/shared.jsx) — a chip row that wraps, never scrolls. */
+.chip-wrap > * { flex-wrap: wrap; }
+
+/* ── Tables that fit instead of scrolling sideways ─────────────
+   (Nov 25, 2026) A wide table on a phone used to sit in a box that scrolled
+   sideways, so half its columns were off screen and nothing said so.
+
+   Wrap a table in .stack-wrap, give it .stack-table and each <td> a
+   data-label, and when ITS OWN BOX is narrower than 700px every row becomes a
+   small card: the header row goes, and each value carries its column name
+   above it. Cells flow in as many columns as fit (auto-fit), so a phone gets
+   two or three per line and a tablet five or six.
+
+   A container query, not a media query: what matters is the room the table
+   has, not the size of the screen — the same table in a narrow desktop pane
+   needs the same treatment.
+
+   The header row is where sorting lives, so a page that sorts must offer a
+   .stack-only control in its place (History does). */
+.stack-wrap { container-type: inline-size; }
+.stack-only { display: none; }
+@container (max-width: 700px) {
+  .stack-only { display: flex; }
+  .stack-table, .stack-table tbody { display: block; width: 100%; min-width: 0 !important; }
+  .stack-table thead { display: none; }
+  .stack-table tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    gap: 8px 12px;
+    padding: 11px 12px;
+    border-top: 1px solid var(--iff-divider);
+  }
+  .stack-table tbody tr:first-child { border-top: 0; }
+  .stack-table td {
+    display: block;
+    min-width: 0;
+    width: auto !important;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .stack-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 1px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--iff-subtext);
+  }
+  /* The row's subject (first cell) gets the whole first line. */
+  .stack-table td.stack-lead { grid-column: 1 / -1; font-weight: 800; font-size: 13.5px; }
+  .stack-table td.stack-lead::before { content: none; }
+}
+
+/* The desktop Players table tightens to its box instead of scrolling sideways
+   (Nov 25, 2026): narrower gutters, and names and teams may take two lines. */
+.players-wrap { container-type: inline-size; }
+@container (max-width: 900px) {
+  .players-table { width: 100%; min-width: 0; table-layout: auto; }
+  .players-table th, .players-table td { padding-left: 5px; padding-right: 5px; font-size: 11.5px; }
+  .players-table td { white-space: normal; overflow-wrap: anywhere; }
+  .players-table td:nth-child(3) { min-width: 0 !important; }
+}
+
+/* ── Championship card (Dashboard → Playoffs) ──────────────────────────
+   Two teams mirrored around the lineup slot. Everything shares the row and
+   names wrap, so it fits a phone without scrolling sideways. */
+.champ-card { container-type: inline-size; }
+.champ-heads { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.champ-head { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.champ-head.right { flex-direction: row-reverse; text-align: right; }
+.champ-line { margin-left: auto; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
+.champ-head.right .champ-line { margin-left: 0; margin-right: auto; }
+.champ-v { font-size: 11px; color: var(--iff-subtext); padding: 0 2px; }
+.champ-fav { margin: 12px 0 10px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; text-align: center;
+  background: rgba(244, 162, 97, 0.12); color: var(--iff-text); }
+.champ-fav strong { color: var(--iff-gold); }
+.champ-rows { display: flex; flex-direction: column; }
+.champ-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); align-items: center;
+  padding: 6px 0; border-top: 1px solid var(--iff-divider); }
+.champ-slot { text-align: center; font-size: 9.5px; font-weight: 700; letter-spacing: 0.4px; color: var(--iff-subtext); }
+.champ-p { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; font-size: 12.5px; }
+.champ-p.right .champ-n { text-align: right; }
+.champ-n { min-width: 0; overflow-wrap: anywhere; }
+.champ-t { font-size: 9.5px; color: var(--iff-subtext); }
+.champ-pts { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.champ-sum { font-size: 11.5px; }
+.champ-sum .champ-n { color: var(--iff-subtext); font-size: 11px; }
+.champ-sum .champ-pts { font-weight: 700; }
+@container (max-width: 430px) {
+  .champ-head { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .champ-head.right { flex-direction: column; align-items: flex-end; }
+  .champ-line, .champ-head.right .champ-line { margin: 0; font-size: 22px; }
+  .champ-row { grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr); }
+  .champ-p { font-size: 11.5px; gap: 5px; }
+  .champ-t { display: none; }
+}

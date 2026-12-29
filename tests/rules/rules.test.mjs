@@ -39,6 +39,7 @@ beforeEach(async () => {
     await setDoc(doc(db, 'leagueNotes/sent1'), { status: 'sent', body: 'hello league' })
     await setDoc(doc(db, 'leagueFeed/shown1'), { type: 'game', season: 2026, hidden: false, title: 't', body: 'b' })
     await setDoc(doc(db, 'leagueFeed/pulled1'), { type: 'game', season: 2026, hidden: true, title: 't', body: 'b' })
+    await setDoc(doc(db, 'contractorAsks/seeded1'), { question: 'q', status: 'done', reportHtml: '<p>private</p>' })
   })
 })
 
@@ -97,6 +98,21 @@ test('member cannot edit or hide a post', () =>
   assertFails(updateDoc(doc(as(MEMBER), 'leagueFeed/pulled1'), { body: 'lol' })))
 test('no client creates a feed post — functions only', () =>
   assertFails(setDoc(doc(as(COMMISH), 'leagueFeed/new1'), { type: 'game', hidden: false, body: 'x' })))
+
+// ── The contractor's inbox: the commissioner asks, only his Mac answers ──
+const ASK = () => ({ question: 'who is the best keeper value', status: 'asked', askedAt: new Date() })
+test('commissioner asks the contractor a question', () => assertSucceeds(setDoc(doc(as(COMMISH), 'contractorAsks/a1'), ASK())))
+test('commissioner reads his question back', () => assertSucceeds(getDoc(doc(as(COMMISH), 'contractorAsks/seeded1'))))
+test('a member cannot ask the contractor', () => assertFails(setDoc(doc(as(MEMBER), 'contractorAsks/a2'), ASK())))
+test('a member cannot read an answer', () => assertFails(getDoc(doc(as(MEMBER), 'contractorAsks/seeded1'))))
+test('signed-out cannot read an answer', () => assertFails(getDoc(doc(anon(), 'contractorAsks/seeded1'))))
+test('no browser writes an answer or marks one done', async () => {
+  await assertFails(setDoc(doc(as(COMMISH), 'contractorAsks/a3'), { ...ASK(), status: 'done' }))
+  await assertFails(setDoc(doc(as(COMMISH), 'contractorAsks/a4'), { ...ASK(), reportHtml: '<b>x</b>' }))
+  await assertFails(updateDoc(doc(as(COMMISH), 'contractorAsks/seeded1'), { status: 'asked' }))
+})
+test('a question over 500 characters is refused', () =>
+  assertFails(setDoc(doc(as(COMMISH), 'contractorAsks/a5'), { ...ASK(), question: 'x'.repeat(501) })))
 
 // ── Deploy agent's smoke account: reads everything a member reads, writes nothing ──
 for (const path of ['espnStandings/2026', 'weeklyScores/2026', 'leagueHistory/2025', 'leagueNotes/sent1']) {

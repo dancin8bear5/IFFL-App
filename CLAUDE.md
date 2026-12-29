@@ -692,6 +692,21 @@ switch are all still wired; restoring it is re-adding those two lines.
 9th** (Nov 25, 2026). It sat under 6th because `standingsReel.js` kept its
 own `PLAYOFF_SPOTS = 6`; it now reads `PLAYOFF_TEAMS` from `staticData.js`.
 
+### The scrape accepts the playoff seeding bonus (Dec 29, 2026)
+Weeks 15 and 16 of 2026 were refused for two weeks ("clubhouse 110.42 vs
+scoreboard 135.42") and the log called it "ESPN pages failed to load". The
+pages loaded fine: **ESPN's scoreboard includes the seeding bonus and the
+clubhouse page does not**, so in the playoffs the two totals differ by 5 a
+win on purpose. `seedingBonusOf` in `scrape-espn-week.mjs` allows that gap
+from week 15 on — a whole (or half, for a tie) multiple of 5, scoreboard
+higher, one side of a game only — and anything else is still an error.
+- A playoff `TeamScore` is ESPN's OFFICIAL score, bonus included; player
+  lines are untouched. Each bonus is logged as `note wkN: …`.
+- Regular-season docs (`weeklyScores`, records) already skip weeks past 14,
+  so no chart moves. `generate-championship.mjs` likewise counts the record
+  and the score spread from weeks 1–14 only.
+- Tests: `src/services/scrapeSeedingBonus.test.js`, on the logged numbers.
+
 ### The final replaces the bracket, with a projection (Dec 29, 2026)
 The Dashboard's Playoffs section shows ONE card for 2026: Bill v Cantone,
 each side's nine starters with a projected score, and an implied favourite.

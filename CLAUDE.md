@@ -692,6 +692,32 @@ switch are all still wired; restoring it is re-adding those two lines.
 9th** (Nov 25, 2026). It sat under 6th because `standingsReel.js` kept its
 own `PLAYOFF_SPOTS = 6`; it now reads `PLAYOFF_TEAMS` from `staticData.js`.
 
+### The Dashboard is one column; Feed and Archive are in the nav (Dec 29, 2026)
+The commissioner's rearrangement. **The right-hand column is gone** — no
+section is `rail` or `railSafe` any more (a test says so, so a stored Admin
+→ Layout value can't bring it back), and desktop renders the same single
+list the phone does (`.dash-solo`, capped at 1040px).
+- **League Feed is its own page** (`#feed`, `views/FeedView.jsx`, tab index
+  11) and **Archive is in the left nav** (index 10, no longer `urlOnly`).
+  On a phone the bar is full, so Archive is `sidebarOnly` there and is the
+  button at the top of the Feed page.
+- **`NAV_ORDER` in `TabLayout.jsx` decides where a tab SHOWS.** `TABS` is
+  still positional and append-only; the two are separate on purpose
+  (`services/navOrder.test.js`).
+- **`ruleRow`** sits under the calendar and above the playoff card (it
+  leads in every phase): the "N rule proposals on the table" card on the
+  left, **＋ Propose a rule** on the right, which opens the form directly
+  (`RulesOverlay startProposing`). The card always renders — with nothing
+  proposed it says so — so the button never changes place.
+- **Rules & Reminders moved to the Archive page** (`components/
+  SeasonRules.jsx`): the season's passed rules and the "All rules" link.
+- **Trophy Room is a button at the top right of League History.** Its
+  `history` area switch still hides it.
+- Dropped from the Dashboard, at his request: the Trade Matches banner
+  (matches are on the Trades tab), the League History tile, and the Power
+  Rankings / Odds tiles (both are in the Archive — checked in the preview).
+  Their nodes and registry lines are left as comments.
+
 ### The scrape accepts the playoff seeding bonus (Dec 29, 2026)
 Weeks 15 and 16 of 2026 were refused for two weeks ("clubhouse 110.42 vs
 scoreboard 135.42") and the log called it "ESPN pages failed to load". The

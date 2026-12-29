@@ -17,6 +17,7 @@ import { useApp } from '../context/AppContext'
 import { useIsDesktop } from '../hooks/useBreakpoint'
 import { ChipScroller, LoadingList } from '../components/shared'
 import TeamLink from '../components/TeamLink'
+import TrophyRoomView from '../components/TrophyRoomView'
 import * as fs from '../services/firestoreService'
 import { CATEGORIES, categoryBySlug, slugOf } from '../services/historyCategories'
 import { seasonsFor } from '../services/historySeasons'
@@ -44,8 +45,9 @@ const BUNDLED_TRADES = [
 ]
 
 export default function HistoryView() {
-  const { leagueHistory, loadLeagueHistory, userTeam } = useApp()
+  const { leagueHistory, loadLeagueHistory, userTeam, areaEnabled } = useApp()
   const isDesktop = useIsDesktop()
+  const [showTrophy, setShowTrophy] = useState(false)
 
   // Which tab, from the URL: #history/player-scores
   const [category, setCategory] = useState(() => {
@@ -435,14 +437,29 @@ export default function HistoryView() {
     </div>
   )
 
+  // The Trophy Room's way in (Dec 29, 2026). It was a tile in the
+  // Dashboard's right-hand column, which is gone. Its `history` area switch
+  // still hides it — that key has always meant the Trophy Room.
+  const trophyBtn = areaEnabled('history') && (
+    <button className="btn-outline" onClick={() => setShowTrophy(true)}
+      style={{ fontSize: 12, padding: '7px 14px', whiteSpace: 'nowrap', color: 'var(--iff-gold)', borderColor: 'var(--iff-gold)' }}>
+      🏆 Trophy Room
+    </button>
+  )
+  const trophyOverlay = showTrophy && <TrophyRoomView onClose={() => setShowTrophy(false)} />
+
   if (isDesktop) {
     return (
       <div>
         <div className="dash-hero-desktop">
           <h1>League History</h1>
-          <span className="season-chip tnum">{rows.length.toLocaleString()} rows</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <span className="season-chip tnum">{rows.length.toLocaleString()} rows</span>
+            {trophyBtn}
+          </span>
         </div>
         {body}
+        {trophyOverlay}
       </div>
     )
   }
@@ -452,9 +469,10 @@ export default function HistoryView() {
       <div className="nav-bar">
         <div className="nav-side" />
         <div className="nav-title">League History</div>
-        <div className="nav-side right" />
+        <div className="nav-side right">{trophyBtn}</div>
       </div>
       <div style={{ padding: '0 14px 16px' }}>{body}</div>
+      {trophyOverlay}
     </div>
   )
 }

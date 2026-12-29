@@ -137,10 +137,25 @@ test('setColumn to the column it is already in changes nothing', () => {
 test('with no override the live registry reproduces today’s Dashboard exactly', () => {
   const out = resolveLayout(DASHBOARD_SECTIONS, null)
   assert.deepEqual(keys(out), DASHBOARD_SECTIONS.map((s) => s.key))
-  assert.deepEqual(
-    keys(out.filter((s) => s.rail)),
-    ['feed', 'rankings', 'odds', 'archive', 'rules', 'history', 'match'],
-  )
+  // The right-hand column was removed on Dec 29, 2026 (the commissioner's
+  // call): nothing defaults to the rail any more.
+  assert.deepEqual(keys(out.filter((s) => s.rail)), [])
+})
+
+test('no live section can be sent to the rail — a stored layout cannot bring the column back', () => {
+  assert.deepEqual(DASHBOARD_SECTIONS.filter((s) => s.railSafe).map((s) => s.key), [])
+  const stored = DASHBOARD_SECTIONS.map((s) => ({ key: s.key, column: 'rail' }))
+  assert.deepEqual(keys(resolveLayout(DASHBOARD_SECTIONS, stored).filter((s) => s.rail)), [])
+})
+
+test('the calendar, then the rule row, then the playoff card', () => {
+  const ks = DASHBOARD_SECTIONS.map((s) => s.key)
+  assert.ok(ks.indexOf('calendar') < ks.indexOf('ruleRow'))
+  assert.ok(ks.indexOf('ruleRow') < ks.indexOf('playoffs'))
+  // All three lead in the playoffs, so the list order above is what shows.
+  for (const k of ['calendar', 'ruleRow', 'playoffs']) {
+    assert.ok(DASHBOARD_SECTIONS.find((s) => s.key === k).lead.includes('playoffs'), k)
+  }
 })
 
 test('every rail default in the live registry is rail-safe', () => {

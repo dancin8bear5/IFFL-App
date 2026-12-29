@@ -30,6 +30,7 @@ import { ARTICLES, KIND_META } from '../data/articles'
 import { archiveBySeason } from '../services/archive'
 import { oddsForSeason } from '../data/odds/index.js'
 import { DetailOverlay, LoadingList, SectionHeader } from '../components/shared'
+import SeasonRules from '../components/SeasonRules'
 import OddsBoard from '../components/OddsBoard'
 
 const PowerRankingsView = lazyRetry(() => import('./PowerRankingsView'))
@@ -63,17 +64,16 @@ export default function ArchiveView() {
     <div style={{ padding: '4px 0 40px' }}>
       <SectionHeader title="🗄️ The Archive" />
       <p style={{ fontSize: 12.5, color: 'var(--iff-subtext)', lineHeight: 1.6, margin: '2px 4px 18px', maxWidth: 620 }}>
-        Everything the league has published that is more than two weeks old: Power Rankings,
-        Championship Odds, and League Feed recaps. New pieces spend their first two weeks on the
-        Dashboard, then move here on their own.
+        Power Rankings, Championship Odds, this season&apos;s new rules, and League Feed posts
+        more than two weeks old. Newer posts are on the League Feed page.
       </p>
 
       {!seasons.length && !past.length && (
         <div className="iff-card" style={{ padding: 20, maxWidth: 620 }}>
           <div style={{ fontSize: 14, fontWeight: 700 }}>Nothing archived yet</div>
           <div style={{ fontSize: 12, color: 'var(--iff-subtext)', marginTop: 6, lineHeight: 1.6 }}>
-            Everything published so far is less than two weeks old, so it is all still on the
-            Dashboard. The first piece lands here when it turns two weeks old.
+            Nothing has been published long enough to land here yet. The first piece arrives
+            when it turns two weeks old.
           </div>
         </div>
       )}
@@ -112,8 +112,13 @@ export default function ArchiveView() {
         ))}
       </div>
 
+      {/* Rules & Reminders — moved here from the Dashboard (Dec 29, 2026). */}
+      <div style={{ maxWidth: 720, marginTop: 26 }}>
+        <SeasonRules />
+      </div>
+
       {past.length > 0 && (
-        <div style={{ maxWidth: 720, marginTop: seasons.length ? 26 : 0 }}>
+        <div style={{ maxWidth: 720, marginTop: 26 }}>
           <SectionHeader title={`📰 League Feed · ${activeSeason}`} />
           <p style={{ fontSize: 12, color: 'var(--iff-subtext)', margin: '4px 4px 12px' }}>
             Recaps, trade write-ups and notices older than two weeks, newest first.

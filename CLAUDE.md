@@ -726,8 +726,9 @@ each side's nine starters with a projected score, and an implied favourite.
   IR excluded — not the lineup the owner sets, which the repo cannot know.
 - The favourite's margin includes the seeding bonus; the win chance treats
   each team's week as a bell curve as wide as its own season.
-- On Dec 29 the CSV stopped at week 14 (no week 15 or 16 scrape had been
-  pushed), so the card says "through Week 14".
+- First built on data through week 14; regenerated the same day once weeks
+  15–16 were scraped (the card says "through Week 16"). That run moved
+  Bijan Robinson, Zach Charbonnet and Carnell Tate out — all on IR.
 
 ### A screen that won't download reloads the app once (Dec 17, 2026)
 "Admin is broken" was not Admin. Every tab but the Dashboard is its own

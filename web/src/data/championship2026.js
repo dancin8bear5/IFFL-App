@@ -3,180 +3,180 @@
 export const championship2026 = {
   "season": 2026,
   "week": 17,
-  "throughWeek": 14,
+  "throughWeek": 16,
   "teams": [
     {
       "teamName": "Bill",
       "wins": 11,
       "losses": 3,
       "ties": 0,
-      "total": 140,
+      "total": 130,
       "starters": [
         {
           "slot": "QB",
           "player": "Joe Burrow",
           "position": "QB",
           "proTeam": "Cin",
-          "proj": 22.5,
-          "games": 13
+          "proj": 20,
+          "games": 15
         },
         {
           "slot": "RB",
           "player": "Blake Corum",
           "position": "RB",
           "proTeam": "LAR",
-          "proj": 15.2,
-          "games": 13
+          "proj": 16.2,
+          "games": 15
         },
         {
           "slot": "RB",
           "player": "D'Andre Swift",
           "position": "RB",
           "proTeam": "Chi",
-          "proj": 14.7,
-          "games": 12
+          "proj": 15.4,
+          "games": 14
         },
         {
           "slot": "WR",
           "player": "CeeDee Lamb",
           "position": "WR",
           "proTeam": "Dal",
-          "proj": 20.9,
-          "games": 13
+          "proj": 16.6,
+          "games": 15
         },
         {
           "slot": "WR",
-          "player": "Carnell Tate",
+          "player": "Justin Jefferson",
           "position": "WR",
-          "proTeam": "Ten",
-          "proj": 15.9,
-          "games": 11
+          "proTeam": "Min",
+          "proj": 15.3,
+          "games": 14
         },
         {
           "slot": "TE",
           "player": "Isaiah Likely",
           "position": "TE",
           "proTeam": "NYG",
-          "proj": 12.9,
-          "games": 13
+          "proj": 12.1,
+          "games": 15
         },
         {
           "slot": "FLEX",
-          "player": "Justin Jefferson",
-          "position": "WR",
-          "proTeam": "Min",
-          "proj": 15.2,
-          "games": 12
+          "player": "Josh Jacobs",
+          "position": "RB",
+          "proTeam": "GB",
+          "proj": 10.9,
+          "games": 7
         },
         {
           "slot": "OP",
           "player": "Sam Darnold",
           "position": "QB",
           "proTeam": "Sea",
-          "proj": 15.5,
-          "games": 10
+          "proj": 15.1,
+          "games": 12
         },
         {
           "slot": "D/ST",
-          "player": "Broncos",
+          "player": "Jets",
           "position": "D/ST",
-          "proTeam": "Den",
-          "proj": 7.2,
-          "games": 11
+          "proTeam": "NYJ",
+          "proj": 8.4,
+          "games": 7
         }
       ],
       "bonus": 5,
-      "line": 145
+      "line": 135
     },
     {
       "teamName": "Cantone",
       "wins": 10,
       "losses": 4,
       "ties": 0,
-      "total": 137.5,
+      "total": 122.9,
       "starters": [
         {
           "slot": "QB",
           "player": "Brock Purdy",
           "position": "QB",
           "proTeam": "SF",
-          "proj": 24.8,
-          "games": 12
-        },
-        {
-          "slot": "RB",
-          "player": "Bijan Robinson",
-          "position": "RB",
-          "proTeam": "Atl",
-          "proj": 18.6,
-          "games": 13
+          "proj": 20.9,
+          "games": 14
         },
         {
           "slot": "RB",
           "player": "Jonathan Taylor",
           "position": "RB",
           "proTeam": "Ind",
-          "proj": 16.2,
-          "games": 13
+          "proj": 16,
+          "games": 15
+        },
+        {
+          "slot": "RB",
+          "player": "Breece Hall",
+          "position": "RB",
+          "proTeam": "NYJ",
+          "proj": 9,
+          "games": 10
         },
         {
           "slot": "WR",
           "player": "Christian Watson",
           "position": "WR",
           "proTeam": "GB",
-          "proj": 16.5,
-          "games": 13
+          "proj": 15,
+          "games": 15
         },
         {
           "slot": "WR",
           "player": "Tee Higgins",
           "position": "WR",
           "proTeam": "Cin",
-          "proj": 15.5,
-          "games": 11
+          "proj": 12.6,
+          "games": 13
         },
         {
           "slot": "TE",
           "player": "Harold Fannin Jr.",
           "position": "TE",
           "proTeam": "Cle",
-          "proj": 10.3,
-          "games": 13
+          "proj": 10.7,
+          "games": 15
         },
         {
           "slot": "FLEX",
-          "player": "Zach Charbonnet",
-          "position": "RB",
-          "proTeam": "Sea",
-          "proj": 13.3,
-          "games": 6
+          "player": "Garrett Wilson",
+          "position": "WR",
+          "proTeam": "NYJ",
+          "proj": 12.3,
+          "games": 14
         },
         {
           "slot": "OP",
           "player": "Bo Nix",
           "position": "QB",
           "proTeam": "Den",
-          "proj": 14.2,
-          "games": 13
+          "proj": 16.3,
+          "games": 15
         },
         {
           "slot": "D/ST",
           "player": "Steelers",
           "position": "D/ST",
           "proTeam": "Pit",
-          "proj": 8.1,
-          "games": 12
+          "proj": 10.1,
+          "games": 14
         }
       ],
       "bonus": 0,
-      "line": 137.5
+      "line": 122.9
     }
   ],
   "favorite": {
     "favorite": "Bill",
     "underdog": "Cantone",
-    "margin": 7.5,
-    "winPct": 64,
+    "margin": 12.1,
+    "winPct": 71,
     "pickEm": false
   }
 }

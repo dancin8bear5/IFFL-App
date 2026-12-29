@@ -38,7 +38,7 @@ import SeasonScoringChart from '../components/SeasonScoringChart'
 import PlayoffBracket from '../components/PlayoffBracket'
 import ChampionshipCard from '../components/ChampionshipCard'
 import { championship2026 } from '../data/championship2026'
-import RulesOverlay, { categoryMeta } from '../components/RulesView'
+import RulesOverlay from '../components/RulesView'
 import TransactionLedger from '../components/TransactionLedger'
 import ParlayView from '../components/ParlayView'
 import SettingsView from './SettingsView'
@@ -104,7 +104,7 @@ export default function DashboardView({ setTab }) {
     [],
   )
   const rankingsSummary = releaseSummary(rankingsReleased)
-  const [showRules, setShowRules] = useState(false)
+  const [showRules, setShowRules] = useState(null) // null | 'list' | 'propose'
   const [showLedger, setShowLedger] = useState(false)
   const [showParlay, setShowParlay] = useState(false)
   const [teamView, setTeamView] = useState(null) // null = season-appropriate default
@@ -754,100 +754,46 @@ export default function DashboardView({ setTab }) {
     />
   )
 
-  // Rules & Reminders — new rules read like league announcements
-  const seasonRules = rules.filter((r) => r.status === 'passed' && r.decidedSeason === activeSeason)
+  // Rule proposals + Propose a rule — one row under the calendar (Dec 29,
+  // 2026). The card on the left always renders, so the button never jumps
+  // sideways when the last proposal is decided. The season's PASSED rules
+  // moved to the Archive page (components/SeasonRules.jsx).
   const openProposals = rules.filter((r) => r.status === 'proposed')
-  const rulesSection = areaEnabled('rules') && (
-    <div>
-      <SectionHeader title="Rules & Reminders" actionLabel="All rules ›" onAction={() => setShowRules(true)} />
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-
-        {rulesVotingOpen && (
-          <button
-            className="iff-card"
-            onClick={() => setShowRules(true)}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 12, padding: '13px 16px', textAlign: 'left', width: '100%',
-              border: '1.5px solid rgba(74,222,128,0.5)',
-              background: 'linear-gradient(135deg, rgba(74,222,128,0.14), var(--iff-surface) 60%)',
-            }}
-          >
-            <span style={{ fontSize: 20 }}>🗳️</span>
-            <span style={{ flex: 1 }}>
-              <span style={{ display: 'block', fontSize: 13.5, fontWeight: 800 }}>Voting is open</span>
-              <span style={{ display: 'block', fontSize: 11, color: 'var(--iff-subtext)', marginTop: 2 }}>
-                {openProposals.length} proposal{openProposals.length === 1 ? '' : 's'} need your vote
-              </span>
-            </span>
-            <span style={{ fontSize: 12, color: 'var(--iff-subtext)' }}>›</span>
-          </button>
-        )}
-
-        {seasonRules.map((r) => {
-          const meta = categoryMeta(r.category)
-          return (
-            <button
-              key={r.id}
-              className="iff-card"
-              onClick={() => setShowRules(true)}
-              style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '13px 16px', textAlign: 'left', width: '100%', borderLeft: '3px solid var(--iff-green)' }}
-            >
-              <span style={{ fontSize: 17, lineHeight: 1.2 }}>📌</span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 9, fontWeight: 700, color: meta.color, background: `${meta.color}22`, padding: '2px 6px', borderRadius: 5 }}>
-                    {meta.glyph} {r.category ?? 'Misc'}
-                  </span>
-                  <span style={{ fontSize: 13.5, fontWeight: 700 }}>{r.title}</span>
-                </span>
-                <span style={{ display: 'block', fontSize: 11, color: 'var(--iff-subtext)', marginTop: 4, lineHeight: 1.45 }}>
-                  {r.summary ?? r.details ?? ''}
-                </span>
-                {(r.changes ?? []).length > 0 && (
-                  <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                    {r.changes.map((c, i) => (
-                      <span key={i} className="tnum" style={{ fontSize: 10, background: 'var(--iff-elevated)', padding: '2px 7px', borderRadius: 5, color: 'var(--iff-subtext)' }}>
-                        {c.rule}: <span style={{ textDecoration: 'line-through' }}>{c.currentValue || '—'}</span>{' → '}
-                        <strong style={{ color: 'var(--iff-green)' }}>{c.newValue}</strong>
-                      </span>
-                    ))}
-                  </span>
-                )}
-                <span style={{ display: 'block', fontSize: 9.5, color: 'var(--iff-subtext)', marginTop: 5 }}>
-                  NEW FOR {activeSeason} · passed {activeSeason}
-                </span>
-              </span>
-            </button>
-          )
-        })}
-
-        {!rulesVotingOpen && openProposals.length > 0 && (
-          <button
-            className="iff-card"
-            onClick={() => setShowRules(true)}
-            style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 16px', textAlign: 'left', width: '100%' }}
-          >
-            <span style={{ fontSize: 18 }}>📜</span>
-            <span style={{ flex: 1 }}>
-              <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>
-                {openProposals.length} rule proposal{openProposals.length === 1 ? '' : 's'} on the table
-              </span>
-              <span style={{ display: 'block', fontSize: 11, color: 'var(--iff-subtext)', marginTop: 2 }}>
-                Voting opens on voting day — read them now
-              </span>
-            </span>
-            <span style={{ fontSize: 12, color: 'var(--iff-subtext)' }}>›</span>
-          </button>
-        )}
-
-        <button
-          className="btn-outline"
-          onClick={() => setShowRules(true)}
-          style={{ alignSelf: 'flex-start', fontSize: 12, padding: '7px 16px' }}
-        >
-          ＋ Propose a rule
-        </button>
-      </div>
+  const ruleRow = areaEnabled('rules') && (
+    <div className="rule-row">
+      <button
+        className="iff-card"
+        onClick={() => setShowRules('list')}
+        style={{
+          display: 'flex', alignItems: 'center', gap: 12, padding: '13px 16px', textAlign: 'left', width: '100%', minWidth: 0,
+          ...(rulesVotingOpen ? {
+            border: '1.5px solid rgba(74,222,128,0.5)',
+            background: 'linear-gradient(135deg, rgba(74,222,128,0.14), var(--iff-surface) 60%)',
+          } : {}),
+        }}
+      >
+        <span style={{ fontSize: 18 }}>{rulesVotingOpen ? '🗳️' : '📜'}</span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>
+            {rulesVotingOpen
+              ? 'Voting is open'
+              : openProposals.length === 0
+                ? 'No rule proposals on the table'
+                : `${openProposals.length} rule proposal${openProposals.length === 1 ? '' : 's'} on the table`}
+          </span>
+          <span style={{ display: 'block', fontSize: 11, color: 'var(--iff-subtext)', marginTop: 2 }}>
+            {rulesVotingOpen
+              ? `${openProposals.length} proposal${openProposals.length === 1 ? '' : 's'} need your vote`
+              : openProposals.length === 0
+                ? 'Have an idea? Propose one.'
+                : 'Voting opens on voting day — read them now'}
+          </span>
+        </span>
+        <span style={{ fontSize: 12, color: 'var(--iff-subtext)' }}>›</span>
+      </button>
+      <button className="btn-outline rule-row-btn" onClick={() => setShowRules('propose')}>
+        ＋ Propose a rule
+      </button>
     </div>
   )
 
@@ -955,14 +901,20 @@ export default function DashboardView({ setTab }) {
     //   scoring: scoringSection,
     playoffs: playoffSection,
     calendar,
+    ruleRow,
     tda: tdaStrip,
     messages: messagesSection,
     // Self-publishing recaps + trade write-ups. Renders nothing when empty.
-    feed: areaEnabled('feed') && <LeagueFeed onOpenArchive={() => setTab(10)} />,
-    rankings: rankingsTile,
-    odds: oddsTile,
-    archive: archiveTile,
-    rules: rulesSection,
+    // REMOVED (Dec 29, 2026) with the right-hand column — see dashboardSections.js.
+    //   feed: areaEnabled('feed') && <LeagueFeed onOpenArchive={() => setTab(10)} />,
+    // REMOVED (Dec 29, 2026) with the right-hand column — see dashboardSections.js.
+    //   rankings: rankingsTile,
+    // REMOVED (Dec 29, 2026) with the right-hand column — see dashboardSections.js.
+    //   odds: oddsTile,
+    // REMOVED (Dec 29, 2026) with the right-hand column — see dashboardSections.js.
+    //   archive: archiveTile,
+    // REMOVED (Dec 29, 2026) with the right-hand column — see dashboardSections.js.
+    //   rules: rulesSection,
     offers: offerBanners,
     // HIDDEN, NOT REMOVED (Sep 26, 2026). The Low Points Parlay is off the
     // Dashboard pending a rework. `parlayCard`, `ParlayView`, Admin → Parlay
@@ -970,8 +922,10 @@ export default function DashboardView({ setTab }) {
     // re-adding this line and its entry in dashboardSections.js:
     //   parlay: parlayCard,
     team: teamCard,
-    history: historyTiles,
-    match: matchBanner,
+    // REMOVED (Dec 29, 2026) with the right-hand column — see dashboardSections.js.
+    //   history: historyTiles,
+    // REMOVED (Dec 29, 2026) with the right-hand column — see dashboardSections.js.
+    //   match: matchBanner,
     // REMOVED (Sep 28, 2026) — the All Teams grid was the Team TDA strip
     // without the money: same twelve teams, same avatars, same link to the
     // roster. The belts it carried moved onto the TDA tiles. `teamsGrid` is
@@ -1008,8 +962,6 @@ export default function DashboardView({ setTab }) {
       })
       .map((sec) => <Fragment key={sec.key}>{sec.node}</Fragment>)
 
-  const mainSections = pick((sec) => !sec.rail)
-  const railSections = pick((sec) => sec.rail)
   // Mobile is one column, so it takes everything — in the same written
   // order, which is the order it has always had.
   const mobileSections = pick(() => true)
@@ -1050,7 +1002,7 @@ export default function DashboardView({ setTab }) {
           </div>
         </DetailOverlay>
       )}
-      {showRules && <RulesOverlay onClose={() => setShowRules(false)} />}
+      {showRules && <RulesOverlay onClose={() => setShowRules(null)} startProposing={showRules === 'propose'} />}
       {showLedger && <TransactionLedger onClose={() => setShowLedger(false)} />}
       {showParlay && <ParlayView onClose={() => setShowParlay(false)} />}
     </>
@@ -1068,10 +1020,9 @@ export default function DashboardView({ setTab }) {
         {!isInitialLoadComplete ? (
           <LoadingList count={4} />
         ) : (
-          <div className="dash-grid">
-            <div className="dash-main">{mainSections}</div>
-            <div className="dash-rail">{railSections}</div>
-          </div>
+          // One column since Dec 29, 2026: the right-hand rail is gone, and
+          // what lived there is in the left nav or the Archive.
+          <div className="dash-main dash-solo">{mobileSections}</div>
         )}
         {overlays}
       </div>

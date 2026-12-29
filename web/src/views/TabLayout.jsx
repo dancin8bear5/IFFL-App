@@ -30,6 +30,7 @@ const HistoryView = lazyRetry(() => import('./HistoryView'))
 const AdminView = lazyRetry(() => import('./AdminView'))
 const PowerRankingsView = lazyRetry(() => import('./PowerRankingsView'))
 const ArchiveView = lazyRetry(() => import('./ArchiveView'))
+const FeedView = lazyRetry(() => import('./FeedView'))
 
 // `label` shows in the desktop sidebar; `short` fits the mobile tab bar.
 // `podOnly` marks a tab only the three POD hosts can see.
@@ -72,13 +73,32 @@ export const TABS = [
   // `urlOnly` keeps #power-rankings working while hiding it from both.
   { label: 'Power Rankings',   short: 'Rankings',  glyph: '📋', slug: 'power-rankings',
     urlOnly: true },
-  // Same reasoning: reached from the Dashboard tile, which itself only
-  // appears once something has actually retired. Appended rather than
-  // inserted — the screen map below is positional, so a new tab anywhere
-  // else shifts every index after it.
+  // In the LEFT NAV since Dec 29, 2026 (it was reached from a Dashboard tile
+  // in the right-hand column, which is gone). `sidebarOnly`: the phone's bar
+  // is full, so there the Archive is the button at the top of League Feed.
+  // Appended rather than inserted — the screen map below is positional, so
+  // a new tab anywhere else shifts every index after it. NAV_ORDER decides
+  // where it SHOWS.
   { label: 'Archive',          short: 'Archive',   glyph: '🗄️', slug: 'archive',
-    urlOnly: true },
+    sidebarOnly: true },
+  // The League Feed as its own page (Dec 29, 2026). Index 11, appended for
+  // the same reason. Its `feed` area switch hides the tab as it hid the
+  // Dashboard section.
+  { label: 'League Feed',      short: 'Feed',      glyph: '📰', slug: 'feed',      area: 'feed' },
 ]
+
+// Where each tab sits in the nav, top to bottom / left to right. Separate
+// from TABS because TABS is positional (setTab(3) is always the Market) and
+// can only ever be appended to; this list is free to be reordered. A slug
+// missing from it sorts last, in TABS order.
+export const NAV_ORDER = [
+  'dashboard', 'rosters', 'players', 'trades', 'worksheet', 'pod', 'rookie',
+  'feed', 'history', 'archive', 'admin',
+]
+const navRank = (t) => {
+  const i = NAV_ORDER.indexOf(t.slug)
+  return i === -1 ? NAV_ORDER.length + TABS.indexOf(t) : i
+}
 
 export default function TabLayout({ tab, setTab }) {
   const {
@@ -122,7 +142,7 @@ export default function TabLayout({ tab, setTab }) {
   const shortOf = (t) => (t?.fmkLabel && !FMK_ENABLED ? 'Trades' : t?.short)
   // One permission pass, two navs. The rail and the bar show different
   // subsets for the reasons noted on the tabs themselves.
-  const navTabs = TABS.filter(inNav)
+  const navTabs = TABS.filter(inNav).sort((a, b) => navRank(a) - navRank(b))
   const sidebarTabs = navTabs.filter((t) => !t.hideInSidebar)
   const visibleTabs = navTabs.filter((t) => !t.sidebarOnly)
   const activeTab = TABS[tab] && !canSee(TABS[tab]) ? 0 : tab
@@ -254,6 +274,7 @@ export default function TabLayout({ tab, setTab }) {
         {activeTab === 8 && <AdminView />}
         {activeTab === 9 && <PowerRankingsView />}
         {activeTab === 10 && <ArchiveView />}
+        {activeTab === 11 && <FeedView onOpenArchive={() => setTab(10)} />}
       </Suspense>
     </ErrorBoundary>
   )

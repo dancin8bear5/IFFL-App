@@ -41,6 +41,10 @@ export const DASHBOARD_SECTIONS = [
   // title whatever Admin → Layout stored and ahead of the playoff bracket —
   // listed before `playoffs`, and the lead sort is stable.
   { key: 'calendar',  label: 'League calendar',        glyph: '🗓️', lead: ['preseason', 'regular', 'playoffs', 'dead', 'offseason'] },
+  // Rule proposals + the Propose button, one row, right under the calendar
+  // and above the playoff card (Dec 29, 2026). It LEADS in every phase for
+  // the same reason the calendar does, and it is listed before `playoffs`.
+  { key: 'ruleRow',   label: 'Rule proposals + Propose', glyph: '📜', lead: ['preseason', 'regular', 'playoffs', 'dead', 'offseason'] },
   { key: 'closed',    label: 'Rosters-frozen notice',  glyph: '🔒', phases: ['dead'] },
   // REMOVED (Dec 17, 2026) at the commissioner's request — the season
   // standings card is off the Dashboard. `StandingsReel` and its node in
@@ -71,16 +75,21 @@ export const DASHBOARD_SECTIONS = [
   // the RAIL since Nov 25, 2026 — it is the one thing on the page that is
   // new every week, and the rail is where the league's reading lives. Shows
   // the last two weeks; older posts are on the archive page.
-  { key: 'feed',      label: 'League Feed',            glyph: '📰', rail: true, railSafe: true },
+  // REMOVED (Dec 29, 2026) — the Dashboard's right-hand column is gone. League Feed is its own page in the nav (#feed).
+  //   { key: 'feed',      label: 'League Feed',            glyph: '📰', rail: true, railSafe: true },
   // The two long reads of the preseason. Each shows here for its first two
   // weeks only, then moves to the archive (services/archive.js) — so in
   // season these two entries usually render nothing.
-  { key: 'rankings',  label: 'Power Rankings',         glyph: '📊', rail: true, railSafe: true },
-  { key: 'odds',      label: 'Championship odds',      glyph: '🎰', rail: true, railSafe: true, phases: ['preseason', 'regular'] },
+  // REMOVED (Dec 29, 2026) — the Dashboard's right-hand column is gone. Power Rankings is read from the Archive.
+  //   { key: 'rankings',  label: 'Power Rankings',         glyph: '📊', rail: true, railSafe: true },
+  // REMOVED (Dec 29, 2026) — the Dashboard's right-hand column is gone. Championship Odds is read from the Archive.
+  //   { key: 'odds',      label: 'Championship odds',      glyph: '🎰', rail: true, railSafe: true, phases: ['preseason', 'regular'] },
   // Appears once anything has been replaced or is more than two weeks old —
   // see services/archive.js. Until then the tile would lead to an empty page.
-  { key: 'archive',   label: 'Article archive',        glyph: '🗄️', rail: true, railSafe: true },
-  { key: 'rules',     label: 'Rules & reminders',      glyph: '📜', rail: true, railSafe: true },
+  // REMOVED (Dec 29, 2026) — the Dashboard's right-hand column is gone. Archive is in the left nav.
+  //   { key: 'archive',   label: 'Article archive',        glyph: '🗄️', rail: true, railSafe: true },
+  // REMOVED (Dec 29, 2026) — the Dashboard's right-hand column is gone. Passed rules live on the Archive page; proposals are `ruleRow`.
+  //   { key: 'rules',     label: 'Rules & reminders',      glyph: '📜', rail: true, railSafe: true },
   { key: 'offers',    label: 'Incoming trade offers',  glyph: '✉️' },
   // HIDDEN, NOT REMOVED (Sep 26, 2026) — off the Dashboard pending a rework.
   // The card, the overlay, Admin → Parlay and its Areas kill switch are all
@@ -88,8 +97,10 @@ export const DASHBOARD_SECTIONS = [
   // DashboardView:
   //   { key: 'parlay',  label: 'Low Points Parlay',    glyph: '🎯', phases: ['regular'] },
   { key: 'team',      label: 'My Team card',           glyph: '🏈' },
-  { key: 'history',   label: 'History & Trophy tiles', glyph: '📚', rail: true, railSafe: true },
-  { key: 'match',     label: 'Trade match banner',     glyph: '⇄',  rail: true, railSafe: true },
+  // REMOVED (Dec 29, 2026) — the Dashboard's right-hand column is gone. League History is in the nav; Trophy Room is a button on it.
+  //   { key: 'history',   label: 'History & Trophy tiles', glyph: '📚', rail: true, railSafe: true },
+  // REMOVED (Dec 29, 2026) — the Dashboard's right-hand column is gone. Dropped at the commissioner's request; matches are on the Trades tab.
+  //   { key: 'match',     label: 'Trade match banner',     glyph: '⇄',  rail: true, railSafe: true },
   // REMOVED (Sep 28, 2026) — duplicated the Team TDA strip, which shows the
   // same twelve teams and links to the same rosters. Its belts moved onto
   // the TDA tiles. Restoring it is re-adding this line and its node:

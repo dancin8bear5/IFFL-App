@@ -20,23 +20,24 @@ const TEAM_COUNT = fantasyTeams.length // 12
 export { VOTES_TO_PASS, RULE_CATEGORIES, categoryMeta }
 
 /** Overlay wrapper used by the Dashboard link. */
-export default function RulesOverlay({ onClose }) {
+export default function RulesOverlay({ onClose, startProposing = false }) {
   return (
     <DetailOverlay title="League Rules" onBack={onClose} desktop="wide">
       <div style={{ paddingTop: 12 }}>
-        <RulesBody />
+        <RulesBody startProposing={startProposing} />
       </div>
     </DetailOverlay>
   )
 }
 
-export function RulesBody() {
+export function RulesBody({ startProposing = false } = {}) {
   const {
     rules, rulesVotingOpen, proposeRule, voteOnRule, setVotingOpen,
     finalizeRuleVotes, activeSeason, userTeam, isAdmin,
   } = useApp()
 
-  const [showForm, setShowForm] = useState(false)
+  // The Dashboard's "Propose a rule" button lands on the form, not the list.
+  const [showForm, setShowForm] = useState(startProposing)
   const [showPast, setShowPast] = useState(false)
   const [filter, setFilter] = useState('All')
   const [section, setSection] = useState('Proposals')

@@ -752,6 +752,10 @@ each side's nine starters with a projected score, and an implied favourite.
   IR excluded — not the lineup the owner sets, which the repo cannot know.
 - The favourite's margin includes the seeding bonus; the win chance treats
   each team's week as a bell curve as wide as its own season.
+- **`RULED_OUT` in the generator** (Dec 31, 2026) drops a player before the
+  best nine are picked — CeeDee Lamb for Bill, the commissioner's call, so
+  Ladd McConkey takes the spot and Bill's edge falls from 12.1 to 5.1. The
+  card's footnote names anyone ruled out.
 - First built on data through week 14; regenerated the same day once weeks
   15–16 were scraped (the card says "through Week 16"). That run moved
   Bijan Robinson, Zach Charbonnet and Carnell Tate out — all on IR.

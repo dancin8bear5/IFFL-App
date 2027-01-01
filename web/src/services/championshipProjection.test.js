@@ -74,3 +74,11 @@ test('the 2026 final is Bill v Cantone, nine starters a side, totals add up', ()
   }
   assert.ok(teams.some((t) => t.teamName === favorite.favorite))
 })
+
+test('a player ruled out is not in the lineup, and the card is told who', () => {
+  const bill = championship2026.teams.find((t) => t.teamName === 'Bill')
+  assert.deepEqual(bill.out, ['CeeDee Lamb'])
+  assert.ok(!bill.starters.some((p) => p.player === 'CeeDee Lamb'))
+  assert.equal(bill.starters.length, 9)
+  assert.deepEqual(championship2026.teams.find((t) => t.teamName === 'Cantone').out, [])
+})

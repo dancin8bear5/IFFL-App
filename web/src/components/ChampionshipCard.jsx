@@ -70,6 +70,9 @@ export default function ChampionshipCard({ game, userTeam }) {
         Projection: half a player&apos;s season average, half his last five games, through
         Week {game.throughWeek}. Lineups are the best nine from each roster as of that week,
         not the lineup the owner sets. Injured reserve is left out.
+        {game.teams.some((t) => t.out?.length > 0) && (
+          <> Assumed out: {game.teams.flatMap((t) => (t.out ?? []).map((n) => `${n} (${t.teamName})`)).join(', ')}.</>
+        )}
       </div>
     </div>
   )

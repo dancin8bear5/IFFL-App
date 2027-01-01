@@ -10,7 +10,7 @@ export const championship2026 = {
       "wins": 11,
       "losses": 3,
       "ties": 0,
-      "total": 130,
+      "total": 123,
       "starters": [
         {
           "slot": "QB",
@@ -38,19 +38,19 @@ export const championship2026 = {
         },
         {
           "slot": "WR",
-          "player": "CeeDee Lamb",
-          "position": "WR",
-          "proTeam": "Dal",
-          "proj": 16.6,
-          "games": 15
-        },
-        {
-          "slot": "WR",
           "player": "Justin Jefferson",
           "position": "WR",
           "proTeam": "Min",
           "proj": 15.3,
           "games": 14
+        },
+        {
+          "slot": "WR",
+          "player": "Ladd McConkey",
+          "position": "WR",
+          "proTeam": "LAC",
+          "proj": 9.6,
+          "games": 11
         },
         {
           "slot": "TE",
@@ -85,8 +85,11 @@ export const championship2026 = {
           "games": 7
         }
       ],
+      "out": [
+        "CeeDee Lamb"
+      ],
       "bonus": 5,
-      "line": 135
+      "line": 128
     },
     {
       "teamName": "Cantone",
@@ -168,6 +171,7 @@ export const championship2026 = {
           "games": 14
         }
       ],
+      "out": [],
       "bonus": 0,
       "line": 122.9
     }
@@ -175,8 +179,8 @@ export const championship2026 = {
   "favorite": {
     "favorite": "Bill",
     "underdog": "Cantone",
-    "margin": 12.1,
-    "winPct": 71,
+    "margin": 5.1,
+    "winPct": 59,
     "pickEm": false
   }
 }

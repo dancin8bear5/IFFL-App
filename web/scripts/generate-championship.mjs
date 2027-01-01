@@ -21,6 +21,11 @@ import { projectLineup, impliedFavorite } from '../src/services/championshipProj
 export const SEASON = 2026
 export const TITLE_WEEK = 17
 export const FINALISTS = ['Bill', 'Cantone'] // higher seed first
+// Players the commissioner has ruled OUT of the final (Dec 31, 2026). They
+// are dropped from the roster before the best nine are picked, so the next
+// best player takes the spot — the generator still chooses, nobody is typed
+// in. The card names them in its footnote.
+export const RULED_OUT = { Bill: ['CeeDee Lamb'] }
 
 const CSV_PATH = fileURLToPath(new URL('../../data/iffl_fantasy_history_2008-2025.csv', import.meta.url))
 export const OUT_PATH = fileURLToPath(new URL('../src/data/championship2026.js', import.meta.url))
@@ -72,9 +77,14 @@ export function buildChampionship(csvText = readFileSync(CSV_PATH, 'utf8')) {
     const ties = mine.filter((r) => Number(r.TeamScore) === Number(r.OpponentScore)).length
     const roster = playerWeeks
       .filter((r) => r.TeamId === teamId && Number(r.Week) === throughWeek)
+      .filter((r) => !(RULED_OUT[teamName] ?? []).includes(r.Player))
       .map((r) => ({ player: r.Player, position: r.Position, proTeam: r.ProTeam, slot: r.LineupSlot, weekly: weeklyOf(r.PlayerId) }))
     const { total, starters } = projectLineup(roster)
-    return { teamName, wins, losses: mine.length - wins - ties, ties, total, starters, weeklyScores }
+    // Only names that were really on the roster — a typo must not print a
+    // phantom absence on the card.
+    const out = (RULED_OUT[teamName] ?? []).filter((n) =>
+      playerWeeks.some((r) => r.TeamId === teamId && Number(r.Week) === throughWeek && r.Player === n))
+    return { teamName, wins, losses: mine.length - wins - ties, ties, total, starters, out, weeklyScores }
   })
 
   // The seeding bonus, same rule as services/playoffs.js: 5 a win, to the better record.

@@ -1788,6 +1788,74 @@ a { color: inherit; text-decoration: none; }
   .players-table td:nth-child(3) { min-width: 0 !important; }
 }
 
+/* ChipScroller (components/shared.jsx) — a chip row that wraps, never scrolls. */
+.chip-wrap > * { flex-wrap: wrap; }
+
+/* ── Tables that fit instead of scrolling sideways ─────────────
+   (Nov 25, 2026) A wide table on a phone used to sit in a box that scrolled
+   sideways, so half its columns were off screen and nothing said so.
+
+   Wrap a table in .stack-wrap, give it .stack-table and each <td> a
+   data-label, and when ITS OWN BOX is narrower than 700px every row becomes a
+   small card: the header row goes, and each value carries its column name
+   above it. Cells flow in as many columns as fit (auto-fit), so a phone gets
+   two or three per line and a tablet five or six.
+
+   A container query, not a media query: what matters is the room the table
+   has, not the size of the screen — the same table in a narrow desktop pane
+   needs the same treatment.
+
+   The header row is where sorting lives, so a page that sorts must offer a
+   .stack-only control in its place (History does). */
+.stack-wrap { container-type: inline-size; }
+.stack-only { display: none; }
+@container (max-width: 700px) {
+  .stack-only { display: flex; }
+  .stack-table, .stack-table tbody { display: block; width: 100%; min-width: 0 !important; }
+  .stack-table thead { display: none; }
+  .stack-table tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    gap: 8px 12px;
+    padding: 11px 12px;
+    border-top: 1px solid var(--iff-divider);
+  }
+  .stack-table tbody tr:first-child { border-top: 0; }
+  .stack-table td {
+    display: block;
+    min-width: 0;
+    width: auto !important;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .stack-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 1px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--iff-subtext);
+  }
+  /* The row's subject (first cell) gets the whole first line. */
+  .stack-table td.stack-lead { grid-column: 1 / -1; font-weight: 800; font-size: 13.5px; }
+  .stack-table td.stack-lead::before { content: none; }
+}
+
+/* The desktop Players table tightens to its box instead of scrolling sideways
+   (Nov 25, 2026): narrower gutters, and names and teams may take two lines. */
+.players-wrap { container-type: inline-size; }
+@container (max-width: 900px) {
+  .players-table { width: 100%; min-width: 0; table-layout: auto; }
+  .players-table th, .players-table td { padding-left: 5px; padding-right: 5px; font-size: 11.5px; }
+  .players-table td { white-space: normal; overflow-wrap: anywhere; }
+  .players-table td:nth-child(3) { min-width: 0 !important; }
+}
+
 /* ── Championship card (Dashboard → Playoffs) ──────────────────────────
    Two teams mirrored around the lineup slot. Everything shares the row and
    names wrap, so it fits a phone without scrolling sideways. */
